@@ -1,0 +1,22 @@
+[package]
+name = "claunch1ms"
+description = "A small, steady icon launcher for Windows: press a key, click an icon. Reads CLaunch's settings"
+keywords = ["launcher", "claunch", "windows", "productivity"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+claunch1ms-core.workspace = true
+claunch1ms-ui.workspace = true
+claunch1ms-win.workspace = true
+toml.workspace = true
+
+[build-dependencies]
+embed-resource = "3.0.6"
+
+[lints]
+workspace = true

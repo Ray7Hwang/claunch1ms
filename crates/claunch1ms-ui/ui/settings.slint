@@ -1,0 +1,828 @@
+// The settings window, and the properties of an item.
+
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Button, Card, Field, HotkeyField, IconButton, Icons, Label, Press, Quiet, Scroll, Segments, Stepper, Switch } from "widgets.slint";
+
+/// Texts, all in the language chosen.
+export struct Words {
+    settings: string, general: string, triggers: string, look: string, pages: string, about: string,
+    language: string, theme: string, as-windows: string, light: string, dark: string, startup: string,
+    hide-after-launch: string, hide-after-launch-note: string, hide-on-leave: string, hide-on-leave-note: string,
+    claunch-import: string, claunch-import-note: string, import: string, config-folder: string, open-folder: string,
+    icons: string, icons-note: string, refresh: string,
+    hotkey: string, hotkey-note: string, press-keys: string, none: string, desktop: string, desktop-note: string,
+    corner: string, corner-note: string, corner-button: string, corner-button-note: string,
+    off: string, top-left: string, top-right: string, bottom-left: string, bottom-right: string,
+    columns: string, rows: string, cell-size: string, icon-size: string, show-names: string, name-size: string,
+    font: string, font-note: string,
+    page-name: string, move-up: string, move-down: string, delete: string, new-page: string,
+    tagline: string, check-updates: string, open-page: string, website: string,
+    name: string, target: string, target-hint: string, file: string, folder: string,
+    arguments: string, arguments-hint: string, start-in: string, start-in-hint: string,
+    icon: string, icon-hint: string, choose: string, item-hotkey-hint: string,
+    window: string, normal: string, maximized: string, minimized: string,
+    admin: string, switch-to: string, save: string, cancel: string,
+}
+
+export enum Setting {
+    language, theme, startup, hide-after-launch, hide-on-leave,
+    desktop, corner, corner-button,
+    columns, rows, cell-size, icon-size, show-names, name-size,
+}
+
+export struct Values {
+    /// 0 as Windows, then as listed.
+    language: int,
+    theme: int,
+    startup: bool,
+    hide-after-launch: bool,
+    hide-on-leave: bool,
+    hotkey: string,
+    desktop: bool,
+    corner: int,
+    corner-button: bool,
+    columns: int,
+    rows: int,
+    cell-size: int,
+    icon-size: int,
+    show-names: bool,
+    name-size: int,
+    font: string,
+}
+
+export struct PageRow {
+    name: string,
+    note: string,
+}
+
+export struct Question {
+    title: string,
+    text: string,
+    yes: string,
+    no: string,
+    danger: bool,
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> note;
+    in property <string> problem;
+    in property <bool> first;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+    spacing: 20px;
+    min-height: 54px * Theme.scale;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Label {
+            text: root.title;
+        }
+        if root.problem != "" || root.note != "": Quiet {
+            text: root.problem != "" ? root.problem : root.note;
+            color: root.problem != "" ? Theme.bad : Theme.quiet;
+            font-size: Theme.small;
+            wrap: word-wrap;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+component Line inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+component Group inherits Card {
+    VerticalLayout {
+        padding: 1px;
+        @children
+    }
+}
+
+component Page inherits Scroll {
+    in property <string> title;
+    VerticalLayout {
+        padding: 24px;
+        padding-top: 16px;
+        spacing: 12px;
+        Label {
+            text: root.title;
+            font-size: Theme.title;
+            font-weight: 600;
+            height: 30px * Theme.scale;
+        }
+        @children
+    }
+}
+
+component NavItem inherits Press {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> here;
+    label: root.text;
+    accessible-role: tab;
+    accessible-item-selected: root.here;
+    height: 38px * Theme.scale;
+    border-radius: Theme.round;
+    background: root.here ? Theme.tint : root.down ? Theme.press : root.hover ? Theme.hover : transparent;
+    animate background { duration: Theme.quick; }
+    Path {
+        x: 12px;
+        y: (parent.height - self.height) / 2;
+        width: 17px * Theme.scale;
+        height: self.width;
+        viewbox-width: 16;
+        viewbox-height: 16;
+        commands: root.icon;
+        stroke: root.here ? Theme.accent : Theme.ink.with-alpha(0.8);
+        stroke-width: 1.4px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    Label {
+        x: 22px + 17px * Theme.scale;
+        width: parent.width - self.x - 4px;
+        height: 100%;
+        text: root.text;
+        color: root.here || root.hover ? Theme.ink : Theme.ink.with-alpha(0.82);
+        font-weight: root.here ? 600 : 400;
+    }
+}
+
+component Dialog inherits Rectangle {
+    in property <Question> question;
+    callback answered(yes: bool);
+    background: Theme.scrim;
+    TouchArea {
+        scroll-event(e) => { return accept; }
+    }
+    init => { keys.focus(); }
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.answered(false);
+                return accept;
+            }
+            if (e.text == Key.Return && !root.question.danger) {
+                root.answered(true);
+                return accept;
+            }
+            return reject;
+        }
+        Rectangle {
+            width: 400px * min(Theme.scale, 1.3);
+            height: inside.preferred-height;
+            border-radius: 14px;
+            border-width: 1px;
+            border-color: Theme.line;
+            background: Theme.raised;
+            drop-shadow-blur: 40px;
+            drop-shadow-offset-y: 14px;
+            drop-shadow-color: Theme.shadow;
+            accessible-role: groupbox;
+            accessible-label: root.question.title;
+            inside := VerticalLayout {
+                padding: 24px;
+                spacing: 10px;
+                Label {
+                    text: root.question.title;
+                    font-size: Theme.heading;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Quiet {
+                    text: root.question.text;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 8px; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button {
+                        text: root.question.yes;
+                        primary: true;
+                        danger: root.question.danger;
+                        clicked => { root.answered(true); }
+                    }
+                    if root.question.no != "": Button {
+                        text: root.question.no;
+                        clicked => { root.answered(false); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SettingsWindow inherits Window {
+    in property <int> appearance;
+    in property <string> ui-font;
+    out property <bool> is-dark: root.appearance == 0
+        ? Palette.color-scheme == ColorScheme.dark || (Palette.color-scheme == ColorScheme.unknown && Palette.foreground == #ffffff)
+        : root.appearance == 2;
+    callback dark-changed(dark: bool);
+    background: Theme.back;
+    default-font-family: root.ui-font;
+    default-font-size: Theme.body;
+    init => {
+        Theme.dark = root.is-dark;
+    }
+    changed appearance => {
+        Palette.color-scheme = root.appearance == 1 ? ColorScheme.light
+            : root.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    changed is-dark => {
+        Theme.dark = root.is-dark;
+        root.dark-changed(root.is-dark);
+    }
+
+    in property <Words> t;
+    in property <Values> v;
+    in-out property <int> section;
+    in property <[string]> languages;
+    in property <string> hotkey-problem;
+    in property <bool> claunch-found;
+    in property <[PageRow]> page-rows;
+    in property <string> version;
+    in property <string> update-note;
+    in property <bool> update-found;
+    in property <bool> checking;
+    in property <Question> question;
+
+    callback set(setting: Setting, value: int);
+    callback set-font(font: string);
+    callback hotkey-recorded(key: string, control: bool, alt: bool, shift: bool, meta: bool);
+    callback hotkey-cleared();
+    callback recording(on: bool);
+    callback import-clicked();
+    callback folder-clicked();
+    callback icons-clicked();
+    callback page-renamed(index: int, name: string);
+    callback page-moved(index: int, by: int);
+    callback page-deleted(index: int);
+    callback page-added();
+    callback check-updates();
+    callback open-page();
+    callback answered(yes: bool);
+    /// A hotkey was taken: stop recording.
+    in property <int> recorded-count;
+
+    title: root.t.settings + " - claunch1ms";
+    preferred-width: 780px;
+    preferred-height: 560px;
+    min-width: 660px;
+    min-height: 420px;
+
+    // The window's own background is not drawn anew when the theme changes.
+    Rectangle { background: Theme.back; }
+
+    HorizontalLayout {
+        VerticalLayout {
+            width: 180px;
+            padding: 10px;
+            spacing: 3px;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-top: 6px;
+                padding-bottom: 12px;
+                spacing: 9px;
+                Image {
+                    width: 26px;
+                    height: 26px;
+                    source: @image-url("../../../assets/icon.svg");
+                }
+                Label {
+                    text: "claunch1ms";
+                    font-size: Theme.heading;
+                    font-weight: 650;
+                }
+            }
+            NavItem { text: root.t.general; icon: Icons.sliders; here: root.section == 0; clicked => { root.section = 0; } }
+            NavItem { text: root.t.triggers; icon: Icons.triggers; here: root.section == 1; clicked => { root.section = 1; } }
+            NavItem { text: root.t.look; icon: Icons.look; here: root.section == 2; clicked => { root.section = 2; } }
+            NavItem { text: root.t.pages; icon: Icons.pages; here: root.section == 3; clicked => { root.section = 3; } }
+            Rectangle { vertical-stretch: 1; }
+            NavItem { text: root.t.about; icon: Icons.about; here: root.section == 4; clicked => { root.section = 4; } }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if root.section == 0: Page {
+                width: 100%;
+                height: 100%;
+                title: root.t.general;
+                Group {
+                    Row {
+                        title: root.t.language;
+                        Segments {
+                            label: root.t.language;
+                            options: root.languages;
+                            pick: root.v.language;
+                            picked(i) => { root.set(Setting.language, i); }
+                        }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.theme;
+                        Segments {
+                            label: root.t.theme;
+                            options: [root.t.as-windows, root.t.light, root.t.dark];
+                            pick: root.v.theme;
+                            picked(i) => { root.set(Setting.theme, i); }
+                        }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.startup;
+                        Switch { label: root.t.startup; on: root.v.startup; toggled(on) => { root.set(Setting.startup, on ? 1 : 0); } }
+                    }
+                }
+                Group {
+                    Row {
+                        title: root.t.hide-after-launch;
+                        note: root.t.hide-after-launch-note;
+                        Switch { label: root.t.hide-after-launch; on: root.v.hide-after-launch; toggled(on) => { root.set(Setting.hide-after-launch, on ? 1 : 0); } }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.hide-on-leave;
+                        note: root.t.hide-on-leave-note;
+                        Switch { label: root.t.hide-on-leave; on: root.v.hide-on-leave; toggled(on) => { root.set(Setting.hide-on-leave, on ? 1 : 0); } }
+                    }
+                }
+                Group {
+                    if root.claunch-found: Row {
+                        title: root.t.claunch-import;
+                        note: root.t.claunch-import-note;
+                        Button { text: root.t.import; clicked => { root.import-clicked(); } }
+                    }
+                    if root.claunch-found: Line { }
+                    Row {
+                        title: root.t.icons;
+                        note: root.t.icons-note;
+                        Button { text: root.t.refresh; clicked => { root.icons-clicked(); } }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.config-folder;
+                        Button { text: root.t.open-folder; clicked => { root.folder-clicked(); } }
+                    }
+                }
+            }
+            if root.section == 1: Page {
+                width: 100%;
+                height: 100%;
+                title: root.t.triggers;
+                Group {
+                    Row {
+                        title: root.t.hotkey;
+                        note: root.t.hotkey-note;
+                        problem: root.hotkey-problem;
+                        hotkey := HotkeyField {
+                            property <int> count: root.recorded-count;
+                            changed count => { self.done(); }
+                            label: root.t.hotkey;
+                            value: root.v.hotkey;
+                            hint: root.t.none;
+                            prompt: root.t.press-keys;
+                            problem: root.hotkey-problem;
+                            recorded(key, control, alt, shift, meta) => { root.hotkey-recorded(key, control, alt, shift, meta); }
+                            cleared => { root.hotkey-cleared(); }
+                            record(on) => { root.recording(on); }
+                        }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.desktop;
+                        note: root.t.desktop-note;
+                        Switch { label: root.t.desktop; on: root.v.desktop; toggled(on) => { root.set(Setting.desktop, on ? 1 : 0); } }
+                    }
+                }
+                Group {
+                    Row {
+                        title: root.t.corner;
+                        note: root.t.corner-note;
+                        Segments {
+                            label: root.t.corner;
+                            compact: true;
+                            options: [root.t.off, root.t.top-left, root.t.top-right, root.t.bottom-left, root.t.bottom-right];
+                            pick: root.v.corner;
+                            picked(i) => { root.set(Setting.corner, i); }
+                        }
+                    }
+                    if root.v.corner > 0: Line { }
+                    if root.v.corner > 0: Row {
+                        title: root.t.corner-button;
+                        note: root.t.corner-button-note;
+                        Switch { label: root.t.corner-button; on: root.v.corner-button; toggled(on) => { root.set(Setting.corner-button, on ? 1 : 0); } }
+                    }
+                }
+            }
+            if root.section == 2: Page {
+                width: 100%;
+                height: 100%;
+                title: root.t.look;
+                Group {
+                    Row {
+                        title: root.t.columns;
+                        Stepper { label: root.t.columns; value: root.v.columns; least: 3; most: 30; changed-to(n) => { root.set(Setting.columns, n); } }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.rows;
+                        Stepper { label: root.t.rows; value: root.v.rows; least: 1; most: 30; changed-to(n) => { root.set(Setting.rows, n); } }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.cell-size;
+                        Stepper { label: root.t.cell-size; value: root.v.cell-size; least: root.v.icon-size + 8; most: 200; by: 2; changed-to(n) => { root.set(Setting.cell-size, n); } }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.icon-size;
+                        Stepper { label: root.t.icon-size; value: root.v.icon-size; least: 16; most: min(128, root.v.cell-size - 8); by: 4; changed-to(n) => { root.set(Setting.icon-size, n); } }
+                    }
+                }
+                Group {
+                    Row {
+                        title: root.t.show-names;
+                        Switch { label: root.t.show-names; on: root.v.show-names; toggled(on) => { root.set(Setting.show-names, on ? 1 : 0); } }
+                    }
+                    if root.v.show-names: Line { }
+                    if root.v.show-names: Row {
+                        title: root.t.name-size;
+                        Stepper { label: root.t.name-size; value: root.v.name-size; least: 8; most: 24; changed-to(n) => { root.set(Setting.name-size, n); } }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.font;
+                        note: root.t.font-note;
+                        font := Field {
+                            width: 200px;
+                            label: root.t.font;
+                            value: root.v.font;
+                            accepted => { root.set-font(self.text); }
+                            left => { root.set-font(self.text); }
+                        }
+                    }
+                }
+            }
+            if root.section == 3: Page {
+                width: 100%;
+                height: 100%;
+                title: root.t.pages;
+                Group {
+                    for page[i] in root.page-rows: VerticalLayout {
+                        if i > 0: Line { }
+                        HorizontalLayout {
+                            padding: 10px;
+                            padding-left: 14px;
+                            spacing: 4px;
+                            Field {
+                                horizontal-stretch: 1;
+                                label: root.t.page-name;
+                                placeholder: i + 1;
+                                value: page.name;
+                                accepted => { root.page-renamed(i, self.text); }
+                                left => { root.page-renamed(i, self.text); }
+                            }
+                            Quiet {
+                                width: 90px * Theme.scale;
+                                text: page.note;
+                                font-size: Theme.small;
+                                horizontal-alignment: right;
+                            }
+                            Rectangle { width: 6px; }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton { icon: Icons.up; label: root.t.move-up; enabled: i > 0; clicked => { root.page-moved(i, -1); } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton { icon: Icons.down; label: root.t.move-down; enabled: i < root.page-rows.length - 1; clicked => { root.page-moved(i, 1); } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton { icon: Icons.close; label: root.t.delete; enabled: root.page-rows.length > 1; clicked => { root.page-deleted(i); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: root.t.new-page; clicked => { root.page-added(); } }
+                }
+            }
+            if root.section == 4: VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                padding-bottom: 30px;
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        width: 72px;
+                        height: 72px;
+                        source: @image-url("../../../assets/icon.svg");
+                    }
+                }
+                Label {
+                    text: "claunch1ms " + root.version;
+                    font-size: Theme.title;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                Quiet {
+                    text: root.t.tagline;
+                    horizontal-alignment: center;
+                }
+                Rectangle { height: 8px; }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Button {
+                        text: root.t.check-updates;
+                        enabled: !root.checking;
+                        clicked => { root.check-updates(); }
+                    }
+                    Button {
+                        text: root.update-found ? root.t.open-page : root.t.website;
+                        primary: root.update-found;
+                        clicked => { root.open-page(); }
+                    }
+                }
+                Quiet {
+                    text: root.update-note;
+                    font-size: Theme.small;
+                    horizontal-alignment: center;
+                }
+                Rectangle { height: 10px; }
+                HorizontalLayout {
+                    alignment: center;
+                    AboutSlint {
+                        width: 150px;
+                        height: 70px;
+                    }
+                }
+            }
+        }
+    }
+    if root.question.title != "": Dialog {
+        width: 100%;
+        height: 100%;
+        question: root.question;
+        answered(yes) => { root.answered(yes); }
+    }
+}
+
+export struct ItemValues {
+    name: string,
+    target: string,
+    args: string,
+    dir: string,
+    icon: string,
+    hotkey: string,
+    show: int,
+    admin: bool,
+    switch-to: bool,
+    /// What of this it can have: a program all of it, a folder little.
+    has-args: bool,
+    has-dir: bool,
+    has-window: bool,
+    has-switch: bool,
+}
+
+export enum Part { name, target, args, dir, icon }
+
+component FormRow inherits HorizontalLayout {
+    in property <string> title;
+    spacing: 12px;
+    Quiet {
+        width: 88px * Theme.scale;
+        text: root.title;
+        horizontal-alignment: right;
+    }
+    HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        @children
+    }
+}
+
+export component ItemWindow inherits Window {
+    in property <int> appearance;
+    in property <string> ui-font;
+    out property <bool> is-dark: root.appearance == 0
+        ? Palette.color-scheme == ColorScheme.dark || (Palette.color-scheme == ColorScheme.unknown && Palette.foreground == #ffffff)
+        : root.appearance == 2;
+    callback dark-changed(dark: bool);
+    background: Theme.back;
+    default-font-family: root.ui-font;
+    default-font-size: Theme.body;
+    init => {
+        Theme.dark = root.is-dark;
+    }
+    changed appearance => {
+        Palette.color-scheme = root.appearance == 1 ? ColorScheme.light
+            : root.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    changed is-dark => {
+        Theme.dark = root.is-dark;
+        root.dark-changed(root.is-dark);
+    }
+
+    in property <Words> t;
+    in property <string> heading;
+    in property <ItemValues> v;
+    in property <image> preview;
+    in property <string> hotkey-problem;
+    in property <int> recorded-count;
+    /// Whether it can be saved: it has a target.
+    in property <bool> complete;
+
+    callback typed(what: Part, text: string);
+    callback show-picked(show: int);
+    callback admin-set(on: bool);
+    callback switch-set(on: bool);
+    callback hotkey-recorded(key: string, control: bool, alt: bool, shift: bool, meta: bool);
+    callback hotkey-cleared();
+    callback recording(on: bool);
+    callback choose-file();
+    callback choose-folder();
+    callback choose-icon();
+    callback saved();
+    callback cancelled();
+    public function begin(at-target: bool) {
+        if (at-target) {
+            target.take-focus();
+        } else {
+            name.take-focus();
+        }
+    }
+
+    title: root.heading + " - claunch1ms";
+    preferred-width: 560px * Theme.scale;
+    min-width: 480px;
+    preferred-height: form.preferred-height;
+    min-height: form.min-height;
+
+    // The window's own background is not drawn anew when the theme changes.
+    Rectangle { background: Theme.back; }
+
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            if (e.text == Key.Return && root.complete) {
+                root.saved();
+                return accept;
+            }
+            return reject;
+        }
+        form := VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: 88px * Theme.scale;
+                    Image {
+                        x: parent.width - self.width;
+                        width: 40px;
+                        height: 40px;
+                        source: root.preview;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    height: 40px;
+                    name := Field {
+                        label: root.t.name;
+                        placeholder: root.t.name;
+                        value: root.v.name;
+                        edited(text) => { root.typed(Part.name, text); }
+                        accepted => { root.saved(); }
+                        cancelled => { root.cancelled(); }
+                    }
+                }
+            }
+            FormRow {
+                title: root.t.target;
+                target := Field {
+                    horizontal-stretch: 1;
+                    label: root.t.target;
+                    placeholder: root.t.target-hint;
+                    value: root.v.target;
+                    edited(text) => { root.typed(Part.target, text); }
+                    accepted => { root.saved(); }
+                    cancelled => { root.cancelled(); }
+                }
+                Button { text: root.t.file; clicked => { root.choose-file(); } }
+                Button { text: root.t.folder; clicked => { root.choose-folder(); } }
+            }
+            if root.v.has-args: FormRow {
+                title: root.t.arguments;
+                Field {
+                    horizontal-stretch: 1;
+                    label: root.t.arguments;
+                    placeholder: root.t.arguments-hint;
+                    value: root.v.args;
+                    edited(text) => { root.typed(Part.args, text); }
+                    accepted => { root.saved(); }
+                    cancelled => { root.cancelled(); }
+                }
+            }
+            if root.v.has-dir: FormRow {
+                title: root.t.start-in;
+                Field {
+                    horizontal-stretch: 1;
+                    label: root.t.start-in;
+                    placeholder: root.t.start-in-hint;
+                    value: root.v.dir;
+                    edited(text) => { root.typed(Part.dir, text); }
+                    accepted => { root.saved(); }
+                    cancelled => { root.cancelled(); }
+                }
+            }
+            FormRow {
+                title: root.t.icon;
+                Field {
+                    horizontal-stretch: 1;
+                    label: root.t.icon;
+                    placeholder: root.t.icon-hint;
+                    clearable: true;
+                    value: root.v.icon;
+                    edited(text) => { root.typed(Part.icon, text); }
+                    accepted => { root.saved(); }
+                    cancelled => { root.cancelled(); }
+                }
+                Button { text: root.t.choose; clicked => { root.choose-icon(); } }
+            }
+            FormRow {
+                title: root.t.hotkey;
+                HotkeyField {
+                    property <int> count: root.recorded-count;
+                    changed count => { self.done(); }
+                    width: 220px;
+                    label: root.t.hotkey;
+                    value: root.v.hotkey;
+                    hint: root.t.none;
+                    prompt: root.t.press-keys;
+                    problem: root.hotkey-problem;
+                    recorded(key, control, alt, shift, meta) => { root.hotkey-recorded(key, control, alt, shift, meta); }
+                    cleared => { root.hotkey-cleared(); }
+                    record(on) => { root.recording(on); }
+                }
+                Quiet {
+                    text: root.hotkey-problem != "" ? root.hotkey-problem : root.t.item-hotkey-hint;
+                    color: root.hotkey-problem != "" ? Theme.bad : Theme.quiet;
+                    font-size: Theme.small;
+                }
+            }
+            if root.v.has-window: FormRow {
+                title: root.t.window;
+                VerticalLayout {
+                    alignment: center;
+                    Segments {
+                        label: root.t.window;
+                        options: [root.t.normal, root.t.maximized, root.t.minimized];
+                        pick: root.v.show;
+                        picked(i) => { root.show-picked(i); }
+                    }
+                }
+                Rectangle { }
+            }
+            if root.v.has-window: FormRow {
+                VerticalLayout {
+                    alignment: center;
+                    Switch { label: root.t.admin; on: root.v.admin; toggled(on) => { root.admin-set(on); } }
+                }
+                Label { text: root.t.admin; height: 28px * Theme.scale; }
+            }
+            if root.v.has-switch: FormRow {
+                VerticalLayout {
+                    alignment: center;
+                    Switch { label: root.t.switch-to; on: root.v.switch-to; toggled(on) => { root.switch-set(on); } }
+                }
+                Label { text: root.t.switch-to; height: 28px * Theme.scale; }
+            }
+            Rectangle { height: 4px; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: root.t.save; primary: true; enabled: root.complete; clicked => { root.saved(); } }
+                Button { text: root.t.cancel; clicked => { root.cancelled(); } }
+            }
+        }
+    }
+}

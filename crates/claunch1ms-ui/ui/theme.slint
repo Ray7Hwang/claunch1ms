@@ -1,0 +1,63 @@
+// Colours and sizes. Everything on screen takes them from here.
+
+export global Theme {
+    in property <bool> dark;
+    /// Windows' "Text size", 1 to 2.25. What holds text grows with it.
+    in property <float> scale: 1;
+
+    // Surfaces, from the window down to what floats over it.
+    out property <color> back: dark ? #121417 : #f3f4f7;
+    out property <color> card: dark ? #1b1e22 : #ffffff;
+    /// Menus and dialogs: a step lighter than the cards in the dark.
+    out property <color> raised: dark ? #23272c : #ffffff;
+    /// What text is typed into: sunk a little into the card in the dark.
+    out property <color> field: dark ? #16191c : #ffffff;
+    out property <color> line: dark ? #2b3036 : #e2e5ea;
+    /// The edge of what can be typed into or pressed, a little firmer.
+    out property <color> edge: dark ? #3a4048 : #cfd4db;
+    out property <color> hover: dark ? #252a30 : #edf0f4;
+    out property <color> press: dark ? #2c3238 : #e4e8ee;
+
+    out property <color> ink: dark ? #eceef1 : #14181d;
+    out property <color> quiet: dark ? #9aa3ae : #5f6874;
+
+    out property <color> accent: dark ? #5a9fff : #1f6fe5;
+    out property <color> accent-hover: dark ? #74afff : #1a63d0;
+    out property <color> accent-down: dark ? #4a8be6 : #1757ba;
+    out property <color> on-accent: dark ? #06111f : #ffffff;
+    out property <color> tint: dark ? #1a2c47 : #e4edfd;
+    out property <color> bad: dark ? #ff8a8a : #c4313a;
+
+    // The slider and the switch, as in Windows 11's settings.
+    out property <color> track: dark ? #79828d : #8a929c;
+    out property <color> thumb: dark ? #454b53 : #ffffff;
+    out property <color> thumb-edge: dark ? #2e343b : #c8ced6;
+
+    // A key on a keyboard, with its lower edge.
+    out property <color> key: dark ? #24282e : #fbfbfc;
+    out property <color> key-shade: dark ? #0c0e10 : #c9ced6;
+
+    /// Under what floats: menus, dialogs, the toast.
+    out property <color> shadow: dark ? #00000080 : #1018282e;
+    /// Over the window while a dialog asks.
+    out property <color> scrim: dark ? #00000099 : #0f141a52;
+
+    // Six sizes only, close together: what matters more is darker, not
+    // much larger.
+    out property <length> tiny: 11px * scale;
+    out property <length> small: 12px * scale;
+    out property <length> body: 13px * scale;
+    /// Card titles, dialog titles, names worth a second look.
+    out property <length> heading: 15px * scale;
+    /// Page titles and the big numbers of the overview.
+    out property <length> title: 18px * scale;
+    out property <length> display: 20px * scale;
+    out property <length> control: 32px * scale;
+
+    out property <length> round-small: 6px;
+    out property <length> round: 8px;
+    out property <length> round-large: 12px;
+
+    out property <duration> quick: 130ms;
+    out property <duration> smooth: 200ms;
+}

@@ -1,0 +1,51 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/Ray7Hwang/claunch1ms"
+authors = ["Ray Hwang"]
+
+[workspace.dependencies]
+# Only the CPU renderer: without a graphics driver a window costs a few
+# megabytes instead of a hundred.
+slint = { version = "1.19.1", default-features = false, features = [
+    "accessibility",
+    "backend-winit",
+    "compat-1-2",
+    "renderer-software",
+    "software-renderer-path",
+    "std",
+    "unstable-winit-030",
+] }
+slint-build = "1.19.1"
+claunch1ms-core = { path = "crates/claunch1ms-core" }
+claunch1ms-win = { path = "crates/claunch1ms-win" }
+claunch1ms-ui = { path = "crates/claunch1ms-ui" }
+pinyin = { version = "0.11.0", default-features = false, features = ["plain", "heteronym"] }
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.1"
+windows = "0.62.2"
+# What `#[implement]` writes refers to it by name.
+windows-core = "0.62.2"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# The launcher has to be there the moment it is called: a little code size
+# buys the drawing speed.
+[profile.release.package.i-slint-renderer-software]
+opt-level = 3

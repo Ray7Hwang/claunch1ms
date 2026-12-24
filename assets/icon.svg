@@ -1,0 +1,27 @@
+<!-- The icon of claunch1ms: four keys, one lit. Drawn by make_icons.py. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3038"/>
+      <stop offset="1" stop-color="#0f1216"/>
+    </linearGradient>
+    <linearGradient id="key" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f6f9"/>
+      <stop offset="1" stop-color="#c3cad4"/>
+    </linearGradient>
+    <linearGradient id="lit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7db4ff"/>
+      <stop offset="1" stop-color="#2f7df0"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="1.6"/>
+    </filter>
+  </defs>
+  <rect x="1" y="1" width="30" height="30" rx="7.0" fill="url(#tile)"/>
+  <rect x="1.25" y="1.25" width="29.5" height="29.5" rx="6.75" fill="none" stroke="#fff" stroke-opacity="0.14" stroke-width="0.5"/>
+  <rect x="5" y="5" width="9" height="9" rx="2.4" fill="#4c97ff" opacity="0.75" filter="url(#glow)"/>
+  <rect x="5" y="5" width="9" height="9" rx="2.4" fill="url(#lit)"/>
+  <rect x="18" y="5" width="9" height="9" rx="2.4" fill="url(#key)"/>
+  <rect x="5" y="18" width="9" height="9" rx="2.4" fill="url(#key)"/>
+  <rect x="18" y="18" width="9" height="9" rx="2.4" fill="url(#key)"/>
+</svg>

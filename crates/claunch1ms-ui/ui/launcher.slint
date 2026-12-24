@@ -1,0 +1,528 @@
+// The launcher: a head with the search or the pages, and the grid.
+//
+// It only draws, and tells what was done to it: what is where, what is
+// found and what is opened is decided by the background program.
+
+import { Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { IconButton, Icons, Label, Press, Quiet } from "widgets.slint";
+
+export struct Cell {
+    row: int,
+    col: int,
+    name: string,
+    /// Shown when the pointer rests on it.
+    details: string,
+    icon: image,
+    /// Drawn while there is no icon.
+    initial: string,
+}
+
+export struct LauncherTexts {
+    search: string,
+    empty: string,
+    nothing: string,
+    pin: string,
+    settings: string,
+    undo: string,
+}
+
+export component LauncherWindow inherits Window {
+    in property <LauncherTexts> t;
+    in property <[Cell]> cells;
+    in property <int> columns: 8;
+    in property <int> rows: 5;
+    in property <length> cell: 76px;
+    in property <length> icon-size: 40px;
+    in property <bool> names: true;
+    in property <length> name-size: 12px;
+    in property <string> font;
+    /// 0 as Windows is set, 1 light, 2 dark.
+    in property <int> appearance;
+    in property <[string]> pages;
+    in property <int> page;
+    in property <string> query;
+    in property <bool> pinned;
+    in property <string> toast;
+    in property <bool> toast-undo;
+    /// The first row on screen.
+    in property <int> top;
+    in property <int> total-rows;
+    /// The cell that is lit, by the pointer or the keyboard.
+    in-out property <int> hot-row: -1;
+    in-out property <int> hot-col: -1;
+    in-out property <string> tip-name;
+    in-out property <string> tip-details;
+    /// Something is dragged over the window from outside, here.
+    in property <bool> outside;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    in property <image> drag-icon;
+    /// The cell that is dragged over.
+    out property <int> drag-row: root.is-in-grid(root.drag-x, root.drag-y)
+        ? floor((root.drag-y - grid.y) / root.cell) + root.top : -1;
+    out property <int> drag-col: root.is-in-grid(root.drag-x, root.drag-y)
+        ? floor((root.drag-x - grid.x) / root.cell) : -1;
+
+    out property <length> wanted-width: root.columns * root.cell + 2 * root.edge;
+    out property <length> wanted-height: root.head + root.rows * root.cell + root.edge;
+
+    callback opened(row: int, col: int, control: bool, shift: bool);
+    callback menu(row: int, col: int);
+    /// What was dragged is let go of over this cell.
+    callback moved(row: int, col: int);
+    /// A cell began to be dragged: is there something in it? Sets the icon.
+    callback lifted(row: int, col: int) -> bool;
+    /// The pointer came to another cell: sets the tip.
+    callback hovered(row: int, col: int);
+    callback wheel(lines: float, over-head: bool);
+    callback key(text: string, control: bool, alt: bool, shift: bool);
+    callback page-picked(index: int);
+    callback page-menu(index: int);
+    callback pin-clicked();
+    callback settings-clicked();
+    callback undo-clicked();
+    /// The head was taken hold of, to move the window.
+    callback head-grabbed();
+
+    property <length> edge: 8px;
+    property <length> head: 40px * Theme.scale;
+    property <bool> lifting;
+    property <int> from-row: -1;
+    property <int> from-col: -1;
+    property <bool> tip;
+    property <bool> dragging: root.lifting || root.outside;
+    property <bool> is-dark: root.appearance == 0
+        ? Palette.color-scheme == ColorScheme.dark || (Palette.color-scheme == ColorScheme.unknown && Palette.foreground == #ffffff)
+        : root.appearance == 2;
+
+    function is-in-grid(x: length, y: length) -> bool {
+        return x >= grid.x && x < grid.x + root.columns * root.cell && y >= grid.y && y < grid.y + root.rows * root.cell;
+    }
+    function hover(row: int, col: int) {
+        if (row != root.hot-row || col != root.hot-col) {
+            root.hot-row = row;
+            root.hot-col = col;
+            root.hovered(row, col);
+            if (root.tip-name == "") {
+                root.tip = false;
+            }
+        }
+    }
+    /// As it is to look when it is shown next.
+    public function rest() {
+        root.lifting = false;
+        root.hot-row = -1;
+        root.hot-col = -1;
+        root.tip-name = "";
+        root.tip = false;
+        keys.focus();
+    }
+
+    title: "claunch1ms";
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.back;
+    default-font-family: root.font;
+    default-font-size: Theme.body;
+    preferred-width: root.wanted-width;
+    preferred-height: root.wanted-height;
+    init => {
+        Theme.dark = root.is-dark;
+        keys.focus();
+    }
+    changed appearance => {
+        Palette.color-scheme = root.appearance == 1 ? ColorScheme.light
+            : root.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    changed is-dark => { Theme.dark = root.is-dark; }
+
+    // The window's own background is not drawn anew when the theme changes.
+    Rectangle { background: Theme.back; }
+
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            root.tip = false;
+            root.key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift);
+            return accept;
+        }
+    }
+
+    // The head.
+    header := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.head;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.head-grabbed();
+            }
+        }
+        scroll-event(e) => {
+            root.wheel(e.delta-y / 1px, true);
+            return accept;
+        }
+        HorizontalLayout {
+            padding-left: root.edge + 2px;
+            padding-right: root.edge;
+            spacing: 2px;
+            if root.pages.length < 2 || root.query != "": HorizontalLayout {
+                horizontal-stretch: 1;
+                padding-left: 6px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Path {
+                        width: 15px;
+                        height: 15px;
+                        viewbox-width: 16;
+                        viewbox-height: 16;
+                        commands: Icons.search;
+                        stroke: root.query != "" ? Theme.accent : Theme.quiet;
+                        stroke-width: 1.5px;
+                        stroke-line-cap: round;
+                    }
+                }
+                if root.query != "": HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    spacing: 2px;
+                    Label {
+                        text: root.query;
+                        font-size: Theme.heading;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 1.5px;
+                            height: 17px * Theme.scale;
+                            background: Theme.accent;
+                        }
+                    }
+                }
+                if root.query == "": Quiet {
+                    text: root.t.search;
+                    horizontal-stretch: 1;
+                }
+            }
+            if root.pages.length >= 2 && root.query == "": HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                for name[i] in root.pages: Rectangle {
+                    property <bool> here: i == root.page;
+                    property <bool> under: root.dragging && root.drag-y >= 0px && root.drag-y < root.head
+                        && root.drag-x >= self.absolute-position.x && root.drag-x < self.absolute-position.x + self.width;
+                    horizontal-stretch: 0;
+                    min-width: 0px;
+                    accessible-role: tab;
+                    accessible-label: name;
+                    accessible-item-selected: self.here;
+                    accessible-action-default => { root.page-picked(i); }
+                    Timer {
+                        interval: 400ms;
+                        running: parent.under && !parent.here;
+                        triggered => { root.page-picked(i); }
+                    }
+                    Rectangle {
+                        y: 6px;
+                        height: parent.height - 12px;
+                        border-radius: Theme.round-small;
+                        background: parent.here ? Theme.tint : spot.has-hover || parent.under ? Theme.hover : transparent;
+                    }
+                    spot := TouchArea {
+                        clicked => { root.page-picked(i); }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
+                                root.page-menu(i);
+                            }
+                        }
+                        scroll-event(e) => {
+                            root.wheel(e.delta-y / 1px, true);
+                            return accept;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 11px;
+                        padding-right: 11px;
+                        Label {
+                            text: name == "" ? i + 1 : name;
+                            color: i == root.page || spot.has-hover ? Theme.ink : Theme.quiet;
+                            font-weight: i == root.page ? 600 : 400;
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.pin;
+                    label: root.t.pin;
+                    ink: root.pinned ? Theme.accent : Theme.quiet;
+                    background: root.pinned ? Theme.tint : self.down ? Theme.press : self.hover ? Theme.hover : transparent;
+                    clicked => {
+                        root.pin-clicked();
+                        keys.focus();
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.sliders;
+                    label: root.t.settings;
+                    clicked => {
+                        root.settings-clicked();
+                        keys.focus();
+                    }
+                }
+            }
+        }
+    }
+
+    grid := Rectangle {
+        x: root.edge;
+        y: root.head;
+        width: root.width - 2 * root.edge;
+        height: root.height - root.head - root.edge;
+        clip: true;
+        for cell in root.cells: item := Rectangle {
+            property <bool> hot: root.hot-row == cell.row && root.hot-col == cell.col && !root.dragging;
+            property <length> text-height: root.names ? min(root.cell - root.icon-size - 4px, root.name-size * 1.5) : 0px;
+            property <length> above: max(2px, (root.cell - root.icon-size - self.text-height) / 2);
+            visible: cell.row >= root.top - 1 && cell.row <= root.top + root.rows;
+            x: cell.col * root.cell;
+            y: (cell.row - root.top) * root.cell;
+            width: root.cell;
+            height: root.cell;
+            opacity: root.lifting && root.from-row == cell.row && root.from-col == cell.col ? 0.3 : 1;
+            accessible-role: button;
+            accessible-label: cell.name;
+            accessible-description: cell.details;
+            accessible-action-default => { root.opened(cell.row, cell.col, false, false); }
+            Rectangle {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                border-radius: Theme.round;
+                background: item.hot ? (touch.pressed ? Theme.press : Theme.hover) : transparent;
+                border-width: item.hot ? 1px : 0px;
+                border-color: Theme.edge;
+            }
+            if cell.icon.width > 0: Image {
+                x: (parent.width - self.width) / 2;
+                y: item.above;
+                width: root.icon-size;
+                height: root.icon-size;
+                source: cell.icon;
+                image-fit: contain;
+            }
+            if cell.icon.width == 0: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: item.above;
+                width: root.icon-size;
+                height: root.icon-size;
+                border-radius: root.icon-size / 5;
+                background: Theme.press;
+                Label {
+                    width: 100%;
+                    height: 100%;
+                    text: cell.initial;
+                    font-size: root.icon-size / 2;
+                    color: Theme.quiet;
+                    horizontal-alignment: center;
+                }
+            }
+            if root.names: Label {
+                x: 2px;
+                y: item.above + root.icon-size;
+                width: parent.width - 4px;
+                height: item.text-height;
+                text: cell.name;
+                font-size: root.name-size;
+                horizontal-alignment: center;
+                color: item.hot ? Theme.ink : Theme.ink.with-alpha(0.86);
+            }
+        }
+        if root.dragging && root.drag-row >= 0: Rectangle {
+            x: root.drag-col * root.cell + 1px;
+            y: (root.drag-row - root.top) * root.cell + 1px;
+            width: root.cell - 2px;
+            height: root.cell - 2px;
+            border-radius: Theme.round;
+            border-width: 2px;
+            border-color: Theme.accent;
+            background: Theme.accent.with-alpha(0.12);
+        }
+        if root.cells.length == 0: Quiet {
+            width: 100%;
+            height: 100%;
+            text: root.query != "" ? root.t.nothing : root.t.empty;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        touch := TouchArea {
+            property <int> at-row: floor(self.mouse-y / root.cell) + root.top;
+            property <int> at-col: floor(self.mouse-x / root.cell);
+            property <bool> inside: self.mouse-x >= 0px && self.mouse-y >= 0px
+                && self.mouse-x < root.columns * root.cell && self.mouse-y < root.rows * root.cell;
+            property <bool> held;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.move) {
+                    root.drag-x = self.mouse-x + grid.x;
+                    root.drag-y = self.mouse-y + grid.y;
+                    if (self.held && !root.lifting && root.query == ""
+                        && (abs(self.mouse-x / 1px - self.pressed-x / 1px) > 5 || abs(self.mouse-y / 1px - self.pressed-y / 1px) > 5)) {
+                        root.tip = false;
+                        root.lifting = root.lifted(root.from-row, root.from-col);
+                        self.held = root.lifting;
+                    }
+                    if (!self.held) {
+                        root.hover(self.inside ? self.at-row : -1, self.inside ? self.at-col : -1);
+                    }
+                } else if (e.kind == PointerEventKind.down) {
+                    root.tip = false;
+                    root.hover(self.at-row, self.at-col);
+                    if (e.button == PointerEventButton.left) {
+                        self.held = true;
+                        root.from-row = self.at-row;
+                        root.from-col = self.at-col;
+                    }
+                } else if (e.kind == PointerEventKind.up) {
+                    if (e.button == PointerEventButton.right) {
+                        root.menu(self.at-row, self.at-col);
+                    } else if (root.lifting) {
+                        root.lifting = false;
+                        if (root.drag-row >= 0) {
+                            root.moved(root.drag-row, root.drag-col);
+                        }
+                    } else if (self.held && self.at-row == root.from-row && self.at-col == root.from-col) {
+                        root.opened(self.at-row, self.at-col, e.modifiers.control, e.modifiers.shift);
+                    }
+                    self.held = false;
+                } else if (e.kind == PointerEventKind.cancel) {
+                    self.held = false;
+                    root.lifting = false;
+                }
+            }
+            changed has-hover => {
+                if (!self.has-hover) {
+                    root.hover(-1, -1);
+                }
+            }
+            scroll-event(e) => {
+                root.tip = false;
+                root.wheel(e.delta-y / 1px, false);
+                return accept;
+            }
+        }
+    }
+    // How far down the page is.
+    if root.total-rows > root.rows: Rectangle {
+        property <length> room: root.rows * root.cell;
+        x: root.width - 6px;
+        width: 3px;
+        y: root.head + self.room * root.top / root.total-rows;
+        height: self.room * root.rows / root.total-rows;
+        border-radius: 1.5px;
+        background: Theme.track.with-alpha(0.6);
+    }
+
+    if root.lifting: Image {
+        x: root.drag-x - self.width / 2;
+        y: root.drag-y - self.height / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: root.drag-icon;
+        opacity: 0.9;
+    }
+
+    Timer {
+        interval: 500ms;
+        running: root.tip-name != "" && !root.tip && touch.has-hover && !touch.pressed;
+        triggered => { root.tip = true; }
+    }
+    if root.tip && root.tip-name != "" && touch.has-hover && !root.dragging: Rectangle {
+        property <length> below: root.head + (root.hot-row - root.top + 1) * root.cell + 2px;
+        width: min(root.width - 16px, max(tip-title.preferred-width, tip-text.preferred-width) + 20px);
+        height: tip-lines.preferred-height;
+        x: clamp(root.edge + (root.hot-col + 0.5) * root.cell - self.width / 2, 8px, root.width - self.width - 8px);
+        y: self.below + self.height + 4px <= root.height ? self.below
+            : root.head + (root.hot-row - root.top) * root.cell - self.height - 2px;
+        border-radius: Theme.round-small;
+        border-width: 1px;
+        border-color: Theme.edge;
+        background: Theme.raised;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 3px;
+        drop-shadow-color: Theme.shadow;
+        tip-lines := VerticalLayout {
+            padding: 6px;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 1px;
+            tip-title := Label {
+                text: root.tip-name;
+                font-size: Theme.small;
+                font-weight: 600;
+            }
+            tip-text := Quiet {
+                text: root.tip-details;
+                font-size: Theme.tiny;
+            }
+        }
+    }
+
+    if root.toast != "": Rectangle {
+        width: min(root.width - 16px, toast-line.preferred-width);
+        height: 36px * Theme.scale;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 12px;
+        border-radius: Theme.round;
+        background: Theme.dark ? #e8ebef : #1b1f26;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow;
+        toast-line := HorizontalLayout {
+            padding-left: 14px;
+            padding-right: root.toast-undo ? 5px : 14px;
+            spacing: 6px;
+            Label {
+                text: root.toast;
+                color: Theme.dark ? #14171b : #f3f5f8;
+            }
+            if root.toast-undo: VerticalLayout {
+                alignment: center;
+                undo := Press {
+                    width: undo-text.preferred-width + 18px;
+                    height: 26px * Theme.scale;
+                    border-radius: Theme.round-small;
+                    label: root.t.undo;
+                    background: undo.hover ? (Theme.dark ? #00000018 : #ffffff22) : transparent;
+                    clicked => {
+                        root.undo-clicked();
+                        keys.focus();
+                    }
+                    undo-text := Label {
+                        width: 100%;
+                        height: 100%;
+                        horizontal-alignment: center;
+                        text: root.t.undo;
+                        font-weight: 600;
+                        color: Theme.dark ? #1f6fe5 : #6aa8ff;
+                    }
+                }
+            }
+        }
+    }
+
+    // The edge of the window: over a dark desktop its shadow does not show.
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: 8px;
+    }
+}
