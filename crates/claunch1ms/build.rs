@@ -1,4 +1,4 @@
-//! Puts the icon and the version into `claunch1ms.exe`.
+//! Puts the icon, the manifest and the version into `claunch1ms.exe`.
 
 use std::path::Path;
 use std::{env, fs};
@@ -10,14 +10,17 @@ fn main() {
     let out = env::var("OUT_DIR").unwrap();
     let out = Path::new(&out);
     // The resource compiler takes names relative to its script; copied next
-    // to it, the icon is found whatever the checkout's folder is called.
-    let source = Path::new("../../assets/claunch1ms.ico");
-    println!("cargo:rerun-if-changed={}", source.display());
-    fs::copy(source, out.join("claunch1ms.ico")).unwrap();
+    // to it, the files are found whatever the checkout's folder is called.
+    for name in ["claunch1ms.ico", "claunch1ms.manifest"] {
+        let source = Path::new("../../assets").join(name);
+        println!("cargo:rerun-if-changed={}", source.display());
+        fs::copy(source, out.join(name)).unwrap();
+    }
     let version = env::var("CARGO_PKG_VERSION").unwrap();
     let numbers = format!("{},0", version.split('-').next().unwrap().replace('.', ","));
     let script = format!(
         r#"1 ICON "claunch1ms.ico"
+1 24 "claunch1ms.manifest"
 
 1 VERSIONINFO
 FILEVERSION {numbers}

@@ -9,7 +9,7 @@
 
 use pinyin::{ToPinyin, ToPinyinMulti};
 
-use crate::model::Config;
+use crate::model::{Config, Kind};
 
 /// One search result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,16 +36,31 @@ pub fn search(config: &Config, query: &str) -> Vec<Hit> {
             } else if let Some(start) = latin.then(|| pinyin_match(&name, &query)).flatten() {
                 500 + start
             } else {
-                // Fall back to the file name part of the target.
                 let target = item.target.to_lowercase();
-                let file = target.rsplit(['\\', '/']).next().unwrap_or(&target);
-                file.find(&query).map(|pos| 1000 + rank(file, pos))?
+                let name = target_name(item.kind, &target);
+                name.find(&query).map(|pos| 1000 + rank(name, pos))?
             };
             Some(Hit { page, index, score })
         })
         .collect();
     hits.sort_by_key(|hit| (hit.score, hit.page, hit.index));
     hits
+}
+
+/// The part of a target (in lower case) people know it by. What all of them
+/// have in common, such as `.exe`, is not: it would match everything.
+fn target_name(kind: Kind, target: &str) -> &str {
+    match kind {
+        Kind::Url => target.split_once("://").map_or(target, |(_, rest)| rest.trim_start_matches("www.")),
+        // `Microsoft.WindowsTerminal_8wekyb3d8bbwe!App`
+        Kind::App => target.split(['_', '!']).next().unwrap_or(target),
+        Kind::Shell => target.trim_start_matches("shell:"),
+        _ => {
+            let file = target.trim_end_matches(['\\', '/']);
+            let file = file.rsplit(['\\', '/']).next().unwrap_or(file);
+            [".exe", ".lnk", ".url"].iter().find_map(|end| file.strip_suffix(end)).unwrap_or(file)
+        }
+    }
 }
 
 /// Score of a match at byte offset `pos` of `text`.
@@ -103,7 +118,7 @@ fn matches_from(units: &[Vec<String>], query: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Item, Kind, Page};
+    use crate::model::{Item, Page};
 
     fn config(names: &[&str]) -> Config {
         let mut page = Page::new("p");
@@ -130,6 +145,21 @@ mod tests {
         assert_eq!(search(&config, "管理").len(), 1);
         assert_eq!(search(&config, "taskmgr").len(), 1);
         assert!(search(&config, "  ").is_empty());
+        assert!(search(&config, "exe").is_empty() && search(&config, "system32").is_empty());
+    }
+
+    #[test]
+    fn targets_match_by_what_they_are_known_by() {
+        for (kind, target, name) in [
+            (Kind::Program, "c:\\x\\code.exe", "code"),
+            (Kind::Document, "c:\\x\\plan.pdf", "plan.pdf"),
+            (Kind::Folder, "d:\\work\\", "work"),
+            (Kind::Url, "https://www.example.com/a", "example.com/a"),
+            (Kind::App, "microsoft.windowsterminal_8wekyb3d8bbwe!app", "microsoft.windowsterminal"),
+            (Kind::Shell, "shell:recyclebinfolder", "recyclebinfolder"),
+        ] {
+            assert_eq!(target_name(kind, target), name);
+        }
     }
 
     #[test]
