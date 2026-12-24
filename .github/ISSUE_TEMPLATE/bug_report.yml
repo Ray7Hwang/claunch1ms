@@ -1,0 +1,45 @@
+name: Something is wrong
+description: An item does not open, a hotkey does nothing, a crash, …
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English, 繁體中文 and 简体中文 are all fine.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: Which item, opened how. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      placeholder: |
+        1. Press Alt+Q
+        2. Type …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: claunch1ms version
+      description: On the About page.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version, screens and scaling
+      placeholder: Windows 11 24H2, 3840×2160 at 150% and 1920×1080 at 100%
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: claunch1ms.log
+      description: |
+        In the config folder (Settings → General → Config folder). It names programs you use; remove what you would rather keep to yourself.
+      render: text

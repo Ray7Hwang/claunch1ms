@@ -1,0 +1,18 @@
+name: An idea
+description: Something claunch1ms could do, or do better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English, 繁體中文 and 简体中文 are all fine.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could claunch1ms help?
