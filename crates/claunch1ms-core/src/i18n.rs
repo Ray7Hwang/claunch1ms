@@ -114,6 +114,7 @@ texts! {
     new_item: "New item…", "新增項目…", "新建项目…";
     paste: "Paste", "貼上", "粘贴";
     new_page: "New page", "新增頁面", "新建页面";
+    page_number: "Page {}", "頁面 {}", "页面 {}";
     edit_pages: "Edit pages…", "編輯頁面…", "编辑页面…";
     move_to: "Move to page", "移到頁面", "移到页面";
     open_with: "Open with {}", "用 {} 開啟", "用 {} 打开";

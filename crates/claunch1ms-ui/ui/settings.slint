@@ -389,6 +389,7 @@ export component SettingsWindow inherits Window {
                         hotkey := HotkeyField {
                             property <int> count: root.recorded-count;
                             changed count => { self.done(); }
+                            width: 220px;
                             label: root.t.hotkey;
                             value: root.v.hotkey;
                             hint: root.t.none;
@@ -690,133 +691,136 @@ export component ItemWindow inherits Window {
         }
         form := VerticalLayout {
             padding: 20px;
-            spacing: 10px;
-            alignment: start;
-            HorizontalLayout {
-                spacing: 12px;
-                Rectangle {
-                    width: 88px * Theme.scale;
-                    Image {
-                        x: parent.width - self.width;
-                        width: 40px;
+            spacing: 14px;
+            VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 10px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 88px * Theme.scale;
+                        Image {
+                            x: parent.width - self.width;
+                            width: 40px;
+                            height: 40px;
+                            source: root.preview;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                         height: 40px;
-                        source: root.preview;
+                        name := Field {
+                            label: root.t.name;
+                            placeholder: root.t.name;
+                            value: root.v.name;
+                            edited(text) => { root.typed(Part.name, text); }
+                            accepted => { root.saved(); }
+                            cancelled => { root.cancelled(); }
+                        }
                     }
                 }
-                VerticalLayout {
-                    alignment: center;
-                    height: 40px;
-                    name := Field {
-                        label: root.t.name;
-                        placeholder: root.t.name;
-                        value: root.v.name;
-                        edited(text) => { root.typed(Part.name, text); }
+                FormRow {
+                    title: root.t.target;
+                    target := Field {
+                        horizontal-stretch: 1;
+                        label: root.t.target;
+                        placeholder: root.t.target-hint;
+                        value: root.v.target;
+                        edited(text) => { root.typed(Part.target, text); }
+                        accepted => { root.saved(); }
+                        cancelled => { root.cancelled(); }
+                    }
+                    Button { text: root.t.file; clicked => { root.choose-file(); } }
+                    Button { text: root.t.folder; clicked => { root.choose-folder(); } }
+                }
+                if root.v.has-args: FormRow {
+                    title: root.t.arguments;
+                    Field {
+                        horizontal-stretch: 1;
+                        label: root.t.arguments;
+                        placeholder: root.t.arguments-hint;
+                        value: root.v.args;
+                        edited(text) => { root.typed(Part.args, text); }
                         accepted => { root.saved(); }
                         cancelled => { root.cancelled(); }
                     }
                 }
-            }
-            FormRow {
-                title: root.t.target;
-                target := Field {
-                    horizontal-stretch: 1;
-                    label: root.t.target;
-                    placeholder: root.t.target-hint;
-                    value: root.v.target;
-                    edited(text) => { root.typed(Part.target, text); }
-                    accepted => { root.saved(); }
-                    cancelled => { root.cancelled(); }
-                }
-                Button { text: root.t.file; clicked => { root.choose-file(); } }
-                Button { text: root.t.folder; clicked => { root.choose-folder(); } }
-            }
-            if root.v.has-args: FormRow {
-                title: root.t.arguments;
-                Field {
-                    horizontal-stretch: 1;
-                    label: root.t.arguments;
-                    placeholder: root.t.arguments-hint;
-                    value: root.v.args;
-                    edited(text) => { root.typed(Part.args, text); }
-                    accepted => { root.saved(); }
-                    cancelled => { root.cancelled(); }
-                }
-            }
-            if root.v.has-dir: FormRow {
-                title: root.t.start-in;
-                Field {
-                    horizontal-stretch: 1;
-                    label: root.t.start-in;
-                    placeholder: root.t.start-in-hint;
-                    value: root.v.dir;
-                    edited(text) => { root.typed(Part.dir, text); }
-                    accepted => { root.saved(); }
-                    cancelled => { root.cancelled(); }
-                }
-            }
-            FormRow {
-                title: root.t.icon;
-                Field {
-                    horizontal-stretch: 1;
-                    label: root.t.icon;
-                    placeholder: root.t.icon-hint;
-                    clearable: true;
-                    value: root.v.icon;
-                    edited(text) => { root.typed(Part.icon, text); }
-                    accepted => { root.saved(); }
-                    cancelled => { root.cancelled(); }
-                }
-                Button { text: root.t.choose; clicked => { root.choose-icon(); } }
-            }
-            FormRow {
-                title: root.t.hotkey;
-                HotkeyField {
-                    property <int> count: root.recorded-count;
-                    changed count => { self.done(); }
-                    width: 220px;
-                    label: root.t.hotkey;
-                    value: root.v.hotkey;
-                    hint: root.t.none;
-                    prompt: root.t.press-keys;
-                    problem: root.hotkey-problem;
-                    recorded(key, control, alt, shift, meta) => { root.hotkey-recorded(key, control, alt, shift, meta); }
-                    cleared => { root.hotkey-cleared(); }
-                    record(on) => { root.recording(on); }
-                }
-                Quiet {
-                    text: root.hotkey-problem != "" ? root.hotkey-problem : root.t.item-hotkey-hint;
-                    color: root.hotkey-problem != "" ? Theme.bad : Theme.quiet;
-                    font-size: Theme.small;
-                }
-            }
-            if root.v.has-window: FormRow {
-                title: root.t.window;
-                VerticalLayout {
-                    alignment: center;
-                    Segments {
-                        label: root.t.window;
-                        options: [root.t.normal, root.t.maximized, root.t.minimized];
-                        pick: root.v.show;
-                        picked(i) => { root.show-picked(i); }
+                if root.v.has-dir: FormRow {
+                    title: root.t.start-in;
+                    Field {
+                        horizontal-stretch: 1;
+                        label: root.t.start-in;
+                        placeholder: root.t.start-in-hint;
+                        value: root.v.dir;
+                        edited(text) => { root.typed(Part.dir, text); }
+                        accepted => { root.saved(); }
+                        cancelled => { root.cancelled(); }
                     }
                 }
-                Rectangle { }
-            }
-            if root.v.has-window: FormRow {
-                VerticalLayout {
-                    alignment: center;
-                    Switch { label: root.t.admin; on: root.v.admin; toggled(on) => { root.admin-set(on); } }
+                FormRow {
+                    title: root.t.icon;
+                    Field {
+                        horizontal-stretch: 1;
+                        label: root.t.icon;
+                        placeholder: root.t.icon-hint;
+                        clearable: true;
+                        value: root.v.icon;
+                        edited(text) => { root.typed(Part.icon, text); }
+                        accepted => { root.saved(); }
+                        cancelled => { root.cancelled(); }
+                    }
+                    Button { text: root.t.choose; clicked => { root.choose-icon(); } }
                 }
-                Label { text: root.t.admin; height: 28px * Theme.scale; }
-            }
-            if root.v.has-switch: FormRow {
-                VerticalLayout {
-                    alignment: center;
-                    Switch { label: root.t.switch-to; on: root.v.switch-to; toggled(on) => { root.switch-set(on); } }
+                FormRow {
+                    title: root.t.hotkey;
+                    HotkeyField {
+                        property <int> count: root.recorded-count;
+                        changed count => { self.done(); }
+                        width: 220px;
+                        label: root.t.hotkey;
+                        value: root.v.hotkey;
+                        hint: root.t.none;
+                        prompt: root.t.press-keys;
+                        problem: root.hotkey-problem;
+                        recorded(key, control, alt, shift, meta) => { root.hotkey-recorded(key, control, alt, shift, meta); }
+                        cleared => { root.hotkey-cleared(); }
+                        record(on) => { root.recording(on); }
+                    }
+                    Quiet {
+                        text: root.hotkey-problem != "" ? root.hotkey-problem : root.t.item-hotkey-hint;
+                        color: root.hotkey-problem != "" ? Theme.bad : Theme.quiet;
+                        font-size: Theme.small;
+                    }
                 }
-                Label { text: root.t.switch-to; height: 28px * Theme.scale; }
+                if root.v.has-window: FormRow {
+                    title: root.t.window;
+                    VerticalLayout {
+                        alignment: center;
+                        Segments {
+                            label: root.t.window;
+                            options: [root.t.normal, root.t.maximized, root.t.minimized];
+                            pick: root.v.show;
+                            picked(i) => { root.show-picked(i); }
+                        }
+                    }
+                    Rectangle { }
+                }
+                if root.v.has-window: FormRow {
+                    VerticalLayout {
+                        alignment: center;
+                        Switch { label: root.t.admin; on: root.v.admin; toggled(on) => { root.admin-set(on); } }
+                    }
+                    Label { text: root.t.admin; height: 28px * Theme.scale; }
+                }
+                if root.v.has-switch: FormRow {
+                    VerticalLayout {
+                        alignment: center;
+                        Switch { label: root.t.switch-to; on: root.v.switch-to; toggled(on) => { root.switch-set(on); } }
+                    }
+                    Label { text: root.t.switch-to; height: 28px * Theme.scale; }
+                }
             }
-            Rectangle { height: 4px; }
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;

@@ -264,7 +264,7 @@ fn connect(w: &SettingsWindow, state: &Shared) {
         ask(&w, &fill(t.delete_page_ask, &[&name]), &text, t.delete, t.cancel, true);
     });
     on!(on_page_added, |w, state| edit(&w, &state, |config| {
-        let name = format!("{} {}", texts(config).new_page, config.pages.len() + 1);
+        let name = fill(texts(config).page_number, &[&(config.pages.len() + 1).to_string()]);
         config.pages.push(Page::new(name));
     }));
     on!(on_open_page, |_w, _state| {

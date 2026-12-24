@@ -90,6 +90,7 @@ export component LauncherWindow inherits Window {
     property <bool> lifting;
     property <int> from-row: -1;
     property <int> from-col: -1;
+    property <int> from-page;
     property <bool> tip;
     property <bool> dragging: root.lifting || root.outside;
     property <bool> is-dark: root.appearance == 0
@@ -297,7 +298,7 @@ export component LauncherWindow inherits Window {
             y: (cell.row - root.top) * root.cell;
             width: root.cell;
             height: root.cell;
-            opacity: root.lifting && root.from-row == cell.row && root.from-col == cell.col ? 0.3 : 1;
+            opacity: root.lifting && root.from-page == root.page && root.from-row == cell.row && root.from-col == cell.col ? 0.3 : 1;
             accessible-role: button;
             accessible-label: cell.name;
             accessible-description: cell.details;
@@ -390,6 +391,7 @@ export component LauncherWindow inherits Window {
                         self.held = true;
                         root.from-row = self.at-row;
                         root.from-col = self.at-col;
+                        root.from-page = root.page;
                     }
                 } else if (e.kind == PointerEventKind.up) {
                     if (e.button == PointerEventButton.right) {

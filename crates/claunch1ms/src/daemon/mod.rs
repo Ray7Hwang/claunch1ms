@@ -278,11 +278,8 @@ impl App {
         let triggers = &self.config.triggers;
         let mut wanted = Wanted::default();
         self.hotkeys.clear();
-        if !self.released {
-            // The launcher's own works even while paused.
-            wanted.launcher = triggers.hotkey.parse().ok();
-        }
         if !self.released && !self.paused {
+            wanted.launcher = triggers.hotkey.parse().ok();
             for (page, index, item) in self.config.items() {
                 if let Ok(hotkey) = item.hotkey.parse() {
                     self.hotkeys.push((page, index));
@@ -817,8 +814,10 @@ impl App {
     }
 
     fn new_page(&mut self) {
-        let name = self.t.new_page;
-        self.change(|config| config.pages.push(Page::new(format!("{name} {}", config.pages.len() + 1))));
+        let t = self.t;
+        self.change(|config| {
+            config.pages.push(Page::new(fill(t.page_number, &[&(config.pages.len() + 1).to_string()])))
+        });
         self.go_to_page(self.config.pages.len() - 1);
     }
 
