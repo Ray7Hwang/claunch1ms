@@ -206,7 +206,6 @@ impl Launcher {
             let Some(window) = weak.upgrade() else { return };
             let cell = at(&cells, row, col).unwrap_or_default();
             window.set_tip_name(cell.name);
-            window.set_tip_details(cell.details);
         });
     }
 

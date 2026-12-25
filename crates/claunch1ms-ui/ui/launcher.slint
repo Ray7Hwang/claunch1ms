@@ -54,7 +54,6 @@ export component LauncherWindow inherits Window {
     in-out property <int> hot-row: -1;
     in-out property <int> hot-col: -1;
     in-out property <string> tip-name;
-    in-out property <string> tip-details;
     /// Something is dragged over the window from outside, here.
     in property <bool> outside;
     in-out property <length> drag-x;
@@ -454,8 +453,8 @@ export component LauncherWindow inherits Window {
     }
     if root.tip && root.tip-name != "" && touch.has-hover && !root.dragging: Rectangle {
         property <length> below: root.head + (root.hot-row - root.top + 1) * root.cell + 2px;
-        width: min(root.width - 16px, max(tip-title.preferred-width, tip-text.preferred-width) + 20px);
-        height: tip-lines.preferred-height;
+        width: min(root.width - 16px, tip-line.preferred-width);
+        height: tip-line.preferred-height;
         x: clamp(root.edge + (root.hot-col + 0.5) * root.cell - self.width / 2, 8px, root.width - self.width - 8px);
         y: self.below + self.height + 4px <= root.height ? self.below
             : root.head + (root.hot-row - root.top) * root.cell - self.height - 2px;
@@ -466,19 +465,13 @@ export component LauncherWindow inherits Window {
         drop-shadow-blur: 10px;
         drop-shadow-offset-y: 3px;
         drop-shadow-color: Theme.shadow;
-        tip-lines := VerticalLayout {
-            padding: 6px;
-            padding-left: 10px;
-            padding-right: 10px;
-            spacing: 1px;
-            tip-title := Label {
+        tip-line := HorizontalLayout {
+            padding: 4px;
+            padding-left: 8px;
+            padding-right: 8px;
+            Label {
                 text: root.tip-name;
                 font-size: Theme.small;
-                font-weight: 600;
-            }
-            tip-text := Quiet {
-                text: root.tip-details;
-                font-size: Theme.tiny;
             }
         }
     }
