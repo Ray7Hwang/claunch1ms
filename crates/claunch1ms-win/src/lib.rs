@@ -8,6 +8,8 @@
 //! [`running`] and [`elevation`]) and [`icons`].
 //!
 //! The settings: [`window`], [`link`], [`startup`], [`web`].
+//!
+//! For all windows: [`text_size`].
 
 pub mod clipboard;
 pub mod drop;
@@ -23,6 +25,7 @@ pub mod process;
 pub mod running;
 mod signal;
 pub mod startup;
+pub mod text_size;
 pub mod tray;
 pub mod web;
 mod wide;

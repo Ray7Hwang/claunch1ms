@@ -32,11 +32,15 @@ export component LauncherWindow inherits Window {
     in property <[Cell]> cells;
     in property <int> columns: 8;
     in property <int> rows: 5;
-    in property <length> cell: 76px;
+    /// With text of the usual size.
+    in property <length> cell-size: 76px;
     in property <length> icon-size: 40px;
     in property <bool> names: true;
     in property <length> name-size: 12px;
     in property <string> font;
+    /// The room there is on the screen.
+    in property <length> room-width: 9999px;
+    in property <length> room-height: 9999px;
     /// How much the background hides of what is behind, 0 to 1.
     in property <float> solid: 1;
     /// 0 as Windows is set, 1 light, 2 dark.
@@ -86,6 +90,13 @@ export component LauncherWindow inherits Window {
     /// The head was taken hold of, to move the window.
     callback head-grabbed();
 
+    /// With larger text the cells grow as well, for the names to fit as they
+    /// did, but not beyond the screen.
+    property <length> cell: !root.names ? root.cell-size : max(root.cell-size, min(
+        round(root.cell-size / 1px * Theme.scale) * 1px,
+        floor((root.room-width - 2 * root.edge) / root.columns / 1px) * 1px,
+        floor((root.room-height - root.head - root.edge) / root.rows / 1px) * 1px));
+    property <length> name-height: root.name-size * Theme.scale;
     property <length> edge: 8px;
     property <length> head: 40px * Theme.scale;
     property <bool> lifting;
@@ -305,7 +316,7 @@ export component LauncherWindow inherits Window {
         }
         for cell in root.cells: item := Rectangle {
             property <bool> hot: root.hot-row == cell.row && root.hot-col == cell.col && !root.dragging;
-            property <length> text-height: root.names ? min(root.cell - root.icon-size - 4px, root.name-size * 1.5) : 0px;
+            property <length> text-height: root.names ? min(root.cell - root.icon-size - 4px, root.name-height * 1.5) : 0px;
             property <length> above: max(2px, (root.cell - root.icon-size - self.text-height) / 2);
             visible: cell.row >= root.top - 1 && cell.row <= root.top + root.rows;
             x: cell.col * root.cell;
@@ -347,7 +358,7 @@ export component LauncherWindow inherits Window {
                 width: parent.width - 4px;
                 height: item.text-height;
                 text: cell.name;
-                font-size: root.name-size;
+                font-size: root.name-height;
                 horizontal-alignment: center;
                 color: item.hot ? Theme.ink : Theme.ink.with-alpha(0.86);
             }

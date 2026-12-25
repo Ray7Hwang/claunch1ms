@@ -24,8 +24,8 @@ use claunch1ms_core::Hotkey;
 use claunch1ms_core::i18n::{Language, Texts, fill};
 use claunch1ms_core::model::{Config, Item, Theme as Appearance};
 use claunch1ms_win::icons::Picture;
-use claunch1ms_win::{input, process, window};
-use slint::{Rgba8Pixel, SharedPixelBuffer};
+use claunch1ms_win::{input, process, text_size, window};
+use slint::{ComponentHandle, Global, Rgba8Pixel, SharedPixelBuffer};
 
 /// The language the config asks for, or Windows'.
 pub fn language(config: &Config) -> Language {
@@ -131,6 +131,31 @@ fn record(config: &Config, own: Option<&Item>, key: &str, held: [bool; 4], t: &T
         return Recorded::Problem(t.taken.into());
     }
     Recorded::Hotkey(hotkey.to_string())
+}
+
+/// How much larger the text in a window is to be, as Windows' "Text size"
+/// says, as long as the screen has room for the window, which needs this
+/// much at the usual size.
+fn text_scale(width: f32, height: f32) -> f32 {
+    let room = window::room();
+    text_size::scale().min(room.0 / width).min(room.1 / height).max(1.0)
+}
+
+/// Have the text of a window as large as Windows' "Text size" says, now and
+/// whenever that is changed. The window needs this much room at the usual
+/// size.
+fn follow_text_size<W>(window: &W, width: f32, height: f32)
+where
+    W: ComponentHandle + 'static,
+    for<'a> Theme<'a>: Global<'a, W>,
+{
+    window.global::<Theme>().set_scale(text_scale(width, height));
+    let weak = window.as_weak();
+    text_size::watch(move || {
+        let _ = weak.upgrade_in_event_loop(move |window| {
+            window.global::<Theme>().set_scale(text_scale(width, height));
+        });
+    });
 }
 
 /// Have a window appear in the middle of the screen, given its size.

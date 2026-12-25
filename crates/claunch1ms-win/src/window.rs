@@ -110,13 +110,23 @@ pub fn is_in_front() -> bool {
     own().is_some_and(|own| own == unsafe { GetForegroundWindow() })
 }
 
+/// The height of a title bar.
+const TITLE: f32 = 32.0;
+
+/// How large a window can be on the screen the pointer is on, in units of
+/// 1/96 inch, without its title bar.
+pub fn room() -> (f32, f32) {
+    let (x, y) = popup::pointer();
+    let (width, height) = popup::monitor_at(x, y).room();
+    (width, height - TITLE)
+}
+
 /// Where a window of about this size, in units of 1/96 inch, is in the middle
 /// of the screen the pointer is on. In pixels.
 pub fn middle(width: f32, height: f32) -> (i32, i32) {
     let (x, y) = popup::pointer();
     let popup::Monitor { work, scale, .. } = popup::monitor_at(x, y);
-    // With the title bar.
-    let (width, height) = ((width * scale) as i32, ((height + 32.0) * scale) as i32);
+    let (width, height) = ((width * scale) as i32, ((height + TITLE) * scale) as i32);
     (work.left + ((work.width() - width) / 2).max(0), work.top + ((work.height() - height) / 2).max(0))
 }
 

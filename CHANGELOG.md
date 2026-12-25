@@ -15,5 +15,6 @@ The first public release.
 - Drop a file on a program to open it with that program.
 - Takes over the pages, layout and hotkeys of CLaunch 4.
 - A background that lets through as much of the desktop as you like.
+- Sharp on every screen at its own scale, with text as large as Windows' "Text size" says.
 - Light and dark, English, 繁體中文 and 简体中文.
 - A guard that starts the launcher again should it crash or hang.

@@ -115,7 +115,7 @@ hide_delay_ms = 300
 [layout]
 columns = 8
 rows = 5
-cell_size = 76.0
+cell_size = 76.0             # this and name_size grow with Windows' "Text size"
 icon_size = 40.0
 show_names = true
 name_size = 12.0

@@ -14,8 +14,8 @@ use claunch1ms_win::{drop, icons, launch, process, window};
 use slint::{CloseRequestResponse, ComponentHandle, SharedString, Timer, TimerMode};
 
 use crate::{
-    ItemValues, ItemWindow, Part, Recorded, appearance, dress, font, language, put_in_the_middle, record,
-    select_backend, words,
+    ItemValues, ItemWindow, Part, Recorded, Theme, appearance, dress, follow_text_size, font, language,
+    put_in_the_middle, record, select_backend, words,
 };
 
 /// The preview's size, in pixels: enough for every scale up to 200 %.
@@ -79,7 +79,9 @@ fn open(store: Store, base: PathBuf, page: usize, row: u16, col: u16) -> Result<
         let _ = slint::quit_event_loop();
         CloseRequestResponse::HideWindow
     });
-    put_in_the_middle(w.window(), 560.0, 470.0);
+    follow_text_size(&w, 560.0, 470.0);
+    let scale = w.global::<Theme>().get_scale();
+    put_in_the_middle(w.window(), 560.0 * scale, 470.0 * scale);
     w.show()?;
     dress(w.get_is_dark());
     let weak = w.as_weak();

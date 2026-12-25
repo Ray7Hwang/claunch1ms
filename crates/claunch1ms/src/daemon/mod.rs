@@ -21,7 +21,7 @@ use claunch1ms_win::main_window::{self, Notice, Request, Window};
 use claunch1ms_win::popup::{self, Anchor, Popup};
 use claunch1ms_win::process::FolderWatch;
 use claunch1ms_win::tray::{self, Tray};
-use claunch1ms_win::{Signal, clipboard, drop, icons, journal, process, window};
+use claunch1ms_win::{Signal, clipboard, drop, icons, journal, process, text_size, window};
 
 use crate::files;
 use view::View;
@@ -401,8 +401,9 @@ impl App {
 
     /// Have it ready for the screen at this point.
     fn prepare(&mut self, x: i32, y: i32) {
-        let scale = popup::monitor_at(x, y).scale;
-        if self.icons.set_size((self.config.layout.icon_size * scale).round() as u32) {
+        let screen = popup::monitor_at(x, y);
+        self.launcher.fit(screen.room(), text_size::scale());
+        if self.icons.set_size((self.config.layout.icon_size * screen.scale).round() as u32) {
             self.load_icons();
         }
         self.view.rest();

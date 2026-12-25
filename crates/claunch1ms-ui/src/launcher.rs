@@ -20,7 +20,7 @@ use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandl
 use slint::winit_030::{WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Image, Model, VecModel};
 
-use crate::{Cell, LauncherTexts, LauncherWindow, appearance, font, language};
+use crate::{Cell, LauncherTexts, LauncherWindow, Theme, appearance, font, language};
 
 /// Something done to the launcher. Cells are given as row and column of the
 /// page, or of the results of a search.
@@ -236,7 +236,7 @@ impl Launcher {
         });
         w.set_columns(layout.columns.into());
         w.set_rows(layout.rows.into());
-        w.set_cell(layout.cell_size);
+        w.set_cell_size(layout.cell_size);
         w.set_icon_size(layout.icon_size);
         w.set_names(layout.show_names);
         w.set_name_size(layout.name_size);
@@ -244,6 +244,14 @@ impl Launcher {
         let own = layout.font.trim();
         w.set_font(if own.is_empty() { font(language(config)) } else { own }.into());
         w.set_appearance(appearance(config));
+    }
+
+    /// Fit it to a screen with this much room, in units of 1/96 inch, and to
+    /// the size text is to have.
+    pub fn fit(&self, room: (f32, f32), text: f32) {
+        self.window.set_room_width(room.0);
+        self.window.set_room_height(room.1);
+        self.window.global::<Theme>().set_scale(text);
     }
 
     /// How large it is to be, in units of 1/96 inch.

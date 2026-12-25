@@ -14,8 +14,8 @@ use claunch1ms_win::{process, startup, web, window};
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{
-    PageRow, Question, Recorded, Setting, SettingsWindow, Values, appearance, dress, font, language,
-    put_in_the_middle, record, select_backend, words,
+    PageRow, Question, Recorded, Setting, SettingsWindow, Values, appearance, dress, follow_text_size, font,
+    language, put_in_the_middle, record, select_backend, words,
 };
 
 /// The section with the pages, for opening the window there.
@@ -83,7 +83,11 @@ fn open(store: Store, section: i32) -> Result<(), slint::PlatformError> {
         let _ = slint::quit_event_loop();
         CloseRequestResponse::HideWindow
     });
-    put_in_the_middle(w.window(), 780.0, 560.0);
+    let room = window::room();
+    w.set_room_width(room.0);
+    w.set_room_height(room.1);
+    follow_text_size(&w, 660.0, 420.0);
+    put_in_the_middle(w.window(), w.get_wanted_width(), w.get_wanted_height());
     w.show()?;
     dress(w.get_is_dark());
     slint::Timer::single_shot(std::time::Duration::ZERO, window::without_raw_input);

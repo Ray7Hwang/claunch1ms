@@ -279,17 +279,22 @@ export component SettingsWindow inherits Window {
     in property <int> recorded-count;
 
     title: root.t.settings + " - claunch1ms";
-    preferred-width: 780px;
-    preferred-height: 560px;
-    min-width: 660px;
-    min-height: 420px;
+    /// The room there is on the screen.
+    in property <length> room-width: 9999px;
+    in property <length> room-height: 9999px;
+    out property <length> wanted-width: min(780px * Theme.scale, root.room-width);
+    out property <length> wanted-height: min(560px * Theme.scale, root.room-height);
+    preferred-width: root.wanted-width;
+    preferred-height: root.wanted-height;
+    min-width: 660px * Theme.scale;
+    min-height: 420px * Theme.scale;
 
     // The window's own background is not drawn anew when the theme changes.
     Rectangle { background: Theme.back; }
 
     HorizontalLayout {
         VerticalLayout {
-            width: 180px;
+            width: 180px * Theme.scale;
             padding: 10px;
             spacing: 3px;
             HorizontalLayout {
@@ -297,10 +302,13 @@ export component SettingsWindow inherits Window {
                 padding-top: 6px;
                 padding-bottom: 12px;
                 spacing: 9px;
-                Image {
-                    width: 26px;
-                    height: 26px;
-                    source: @image-url("../../../assets/icon.svg");
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: 26px;
+                        height: 26px;
+                        source: @image-url("../../../assets/icon.svg");
+                    }
                 }
                 Label {
                     text: "claunch1ms";
@@ -391,7 +399,7 @@ export component SettingsWindow inherits Window {
                         hotkey := HotkeyField {
                             property <int> count: root.recorded-count;
                             changed count => { self.done(); }
-                            width: 220px;
+                            width: 220px * Theme.scale;
                             label: root.t.hotkey;
                             value: root.v.hotkey;
                             hint: root.t.none;
@@ -474,7 +482,7 @@ export component SettingsWindow inherits Window {
                         title: root.t.font;
                         note: root.t.font-note;
                         font := Field {
-                            width: 200px;
+                            width: 200px * Theme.scale;
                             label: root.t.font;
                             value: root.v.font;
                             accepted => { root.set-font(self.text); }
@@ -677,7 +685,7 @@ export component ItemWindow inherits Window {
 
     title: root.heading + " - claunch1ms";
     preferred-width: 560px * Theme.scale;
-    min-width: 480px;
+    min-width: 480px * Theme.scale;
     preferred-height: form.preferred-height;
     min-height: form.min-height;
 
@@ -716,7 +724,7 @@ export component ItemWindow inherits Window {
                     }
                     VerticalLayout {
                         alignment: center;
-                        height: 40px;
+                        height: max(40px, Theme.control);
                         name := Field {
                             label: root.t.name;
                             placeholder: root.t.name;
@@ -784,7 +792,7 @@ export component ItemWindow inherits Window {
                     HotkeyField {
                         property <int> count: root.recorded-count;
                         changed count => { self.done(); }
-                        width: 220px;
+                        width: 220px * Theme.scale;
                         label: root.t.hotkey;
                         value: root.v.hotkey;
                         hint: root.t.none;

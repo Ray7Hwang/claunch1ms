@@ -116,6 +116,13 @@ pub fn monitor_at(x: i32, y: i32) -> Monitor {
     }
 }
 
+impl Monitor {
+    /// The room on it, in units of 1/96 inch.
+    pub fn room(&self) -> (f32, f32) {
+        (self.work.width() as f32 / self.scale, self.work.height() as f32 / self.scale)
+    }
+}
+
 /// Where a window of this size (in units of 1/96 inch) goes.
 pub fn place(anchor: Anchor, (width, height): (f32, f32)) -> Rect {
     let (Anchor::Around(x, y) | Anchor::Corner(x, y, _)) = anchor;
