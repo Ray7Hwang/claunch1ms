@@ -233,12 +233,13 @@ fn import_triggers(sections: &[Section<'_>], config: &mut Config) {
     triggers.desktop_double_click = sections.iter().any(|s| s.name == "Action025");
 }
 
-/// Global hotkeys that launch an item: `[HotKey001]` onwards (up to
-/// `[HotKey] Count`), each with Page=p and Button=n, both 0-based.
+/// Global hotkeys that launch an item: `[HotKey001]` onwards, `[HotKey] Count`
+/// of them (`[HotKey000]` is there even with a count of 0), each with Page=p
+/// and Button=n, both 0-based.
 fn import_item_hotkeys(sections: &[Section<'_>], config: &mut Config, page_buttons: &[Vec<Option<usize>>]) {
     let count = sections.iter().find(|s| s.name == "HotKey").and_then(|s| s.get_u32("Count")).unwrap_or(0);
     let item_slots = sections.iter().filter(|s| s.is_numbered("HotKey") && s.name != "HotKey000");
-    for section in item_slots.take((count as usize).saturating_sub(1)) {
+    for section in item_slots.take(count as usize) {
         let (Some(button), Some(page)) = (section.get_u32("Button"), section.get_u32("Page")) else {
             continue;
         };
@@ -369,6 +370,11 @@ Button=1
 Code=0546
 Page=0
 Button=1
+
+[HotKey003]
+Code=0547
+Page=0
+Button=0
 
 [Edge]
 Edge003=ffffffff
@@ -502,8 +508,13 @@ Face=Meiryo UI
         // Page=1 Button=1 is the second button of the second page: Coinglass.
         let web = &config.pages[1];
         assert_eq!(web.items[web.item_at(0, 1).unwrap()].hotkey, "Ctrl+Alt+Shift+F");
-        // [HotKey002] lies beyond Count=2 and is a stale slot.
-        assert!(config.items().filter(|(_, _, item)| !item.hotkey.is_empty()).count() == 1);
+        // [HotKey003] lies beyond Count=2 and is a stale slot.
+        let hotkeys: Vec<&str> = config
+            .items()
+            .map(|(_, _, item)| item.hotkey.as_str())
+            .filter(|hotkey| !hotkey.is_empty())
+            .collect();
+        assert_eq!(hotkeys, ["Alt+Shift+F", "Ctrl+Alt+Shift+F"]);
     }
 
     #[test]
