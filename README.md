@@ -29,8 +29,9 @@ two of its name, and the launcher is out of the way again.
 - **It is there at once.** About 8 ms from the key to the window, measured on a
   laptop with a 4K screen.
 - **It does not go away.** Should it ever crash or hang, a tiny guard starts it again.
-- **You do not notice it.** While it waits it uses no measurable CPU time and about
-  10 MB of private memory, guard included. The settings are a process of their own,
+- **You do not notice it.** It uses no measurable CPU time while nothing happens, well
+  under 1% of one core while the mouse moves, and 10 to 16 MB of private memory, guard
+  included. The settings are a process of their own,
   gone when you close them.
 - **It keeps to itself.** No account, no telemetry, no updates behind your back. It
   goes online only when you press *Check for updates*.
@@ -118,6 +119,7 @@ cell_size = 76.0
 icon_size = 40.0
 show_names = true
 name_size = 12.0
+transparency = 10            # of the background, in percent, up to 90
 font = ""                    # empty: the font of Windows
 
 [triggers]

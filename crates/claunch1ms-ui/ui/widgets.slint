@@ -407,6 +407,7 @@ export component Stepper inherits Rectangle {
     in property <int> least;
     in property <int> most;
     in property <int> by: 1;
+    in property <string> unit;
     in property <string> label;
     callback changed-to(value: int);
     function step(by: int) {
@@ -440,7 +441,7 @@ export component Stepper inherits Rectangle {
             clicked => { root.step(-root.by); }
         }
         Label {
-            text: root.value;
+            text: root.value + root.unit;
             horizontal-alignment: center;
             horizontal-stretch: 1;
         }

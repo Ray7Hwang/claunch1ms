@@ -34,6 +34,7 @@ impl Config {
         layout.icon_size = within(layout.icon_size, 16.0, 128.0, 32.0);
         layout.cell_size = within(layout.cell_size, layout.icon_size + 8.0, 200.0, 72.0);
         layout.name_size = within(layout.name_size, 8.0, 24.0, 12.0);
+        layout.transparency = layout.transparency.min(90);
         if self.pages.is_empty() {
             self.pages.push(Page::default());
         }
@@ -110,6 +111,9 @@ pub struct Layout {
     pub icon_size: f32,
     pub show_names: bool,
     pub name_size: f32,
+    /// How much of what is behind shows through the background, in percent.
+    /// Icons and names stay solid.
+    pub transparency: u8,
     /// Empty: the font of Windows.
     pub font: String,
 }
@@ -123,6 +127,7 @@ impl Default for Layout {
             icon_size: 40.0,
             show_names: true,
             name_size: 12.0,
+            transparency: 10,
             font: String::new(),
         }
     }

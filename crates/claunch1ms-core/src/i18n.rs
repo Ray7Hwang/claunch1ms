@@ -210,6 +210,7 @@ texts! {
     cell_size: "Cell size", "格子大小", "格子大小";
     icon_size: "Icon size", "圖示大小", "图标大小";
     show_names: "Names under the icons", "在圖示下方顯示名稱", "在图标下显示名称";
+    transparency: "Transparency", "透明度", "透明度";
     name_size: "Text size", "文字大小", "文字大小";
     font: "Font", "字型", "字体";
     font_note: "Empty: the font of Windows.", "留空則使用系統字型。", "留空则使用系统字体。";

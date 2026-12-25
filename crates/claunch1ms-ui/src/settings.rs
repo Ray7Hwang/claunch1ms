@@ -125,6 +125,7 @@ fn show(w: &SettingsWindow, config: &Config) {
         icon_size: layout.icon_size.round() as i32,
         show_names: layout.show_names,
         name_size: layout.name_size.round() as i32,
+        transparency: layout.transparency.into(),
         font: layout.font.as_str().into(),
     });
     let rows: Vec<PageRow> = config
@@ -304,6 +305,7 @@ fn set(w: &SettingsWindow, state: &Shared, setting: Setting, value: i32) {
             Setting::IconSize => layout.icon_size = value as f32,
             Setting::ShowNames => layout.show_names = on,
             Setting::NameSize => layout.name_size = value as f32,
+            Setting::Transparency => layout.transparency = value.clamp(0, 90) as u8,
         }
     });
 }

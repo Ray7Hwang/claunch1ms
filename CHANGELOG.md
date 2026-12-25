@@ -14,5 +14,6 @@ The first public release.
 - A hotkey for a single item, run as administrator, go to the window that is open.
 - Drop a file on a program to open it with that program.
 - Takes over the pages, layout and hotkeys of CLaunch 4.
+- A background that lets through as much of the desktop as you like.
 - Light and dark, English, 繁體中文 and 简体中文.
 - A guard that starts the launcher again should it crash or hang.

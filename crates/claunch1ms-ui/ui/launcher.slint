@@ -37,6 +37,8 @@ export component LauncherWindow inherits Window {
     in property <bool> names: true;
     in property <length> name-size: 12px;
     in property <string> font;
+    /// How much the background hides of what is behind, 0 to 1.
+    in property <float> solid: 1;
     /// 0 as Windows is set, 1 light, 2 dark.
     in property <int> appearance;
     in property <[string]> pages;
@@ -123,7 +125,7 @@ export component LauncherWindow inherits Window {
     title: "claunch1ms";
     no-frame: true;
     always-on-top: true;
-    background: Theme.back;
+    background: transparent;
     default-font-family: root.font;
     default-font-size: Theme.body;
     preferred-width: root.wanted-width;
@@ -138,8 +140,9 @@ export component LauncherWindow inherits Window {
     }
     changed is-dark => { Theme.dark = root.is-dark; }
 
-    // The window's own background is not drawn anew when the theme changes.
-    Rectangle { background: Theme.back; }
+    // Icons and names on it stay solid. The window's own background would
+    // not be drawn anew when the theme changes.
+    Rectangle { background: Theme.back.with-alpha(root.solid); }
 
     keys := FocusScope {
         focus-on-tab-navigation: false;
@@ -289,6 +292,17 @@ export component LauncherWindow inherits Window {
         width: root.width - 2 * root.edge;
         height: root.height - root.head - root.edge;
         clip: true;
+        // The cell under the pointer, whether there is something in it or not.
+        if root.hot-row >= root.top && root.hot-row < root.top + root.rows && root.hot-col >= 0 && !root.dragging: Rectangle {
+            x: root.hot-col * root.cell + 1px;
+            y: (root.hot-row - root.top) * root.cell + 1px;
+            width: root.cell - 2px;
+            height: root.cell - 2px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: Theme.ink.with-alpha(0.7);
+            background: Theme.ink.with-alpha(touch.pressed ? 0.2 : 0.09);
+        }
         for cell in root.cells: item := Rectangle {
             property <bool> hot: root.hot-row == cell.row && root.hot-col == cell.col && !root.dragging;
             property <length> text-height: root.names ? min(root.cell - root.icon-size - 4px, root.name-size * 1.5) : 0px;
@@ -303,16 +317,6 @@ export component LauncherWindow inherits Window {
             accessible-label: cell.name;
             accessible-description: cell.details;
             accessible-action-default => { root.opened(cell.row, cell.col, false, false); }
-            Rectangle {
-                x: 1px;
-                y: 1px;
-                width: parent.width - 2px;
-                height: parent.height - 2px;
-                border-radius: Theme.round;
-                background: item.hot ? (touch.pressed ? Theme.press : Theme.hover) : transparent;
-                border-width: item.hot ? 1px : 0px;
-                border-color: Theme.edge;
-            }
             if cell.icon.width > 0: Image {
                 x: (parent.width - self.width) / 2;
                 y: item.above;

@@ -237,6 +237,7 @@ impl Launcher {
         w.set_icon_size(layout.icon_size);
         w.set_names(layout.show_names);
         w.set_name_size(layout.name_size);
+        w.set_solid(1.0 - f32::from(layout.transparency) / 100.0);
         let own = layout.font.trim();
         w.set_font(if own.is_empty() { font(language(config)) } else { own }.into());
         w.set_appearance(appearance(config));

@@ -14,7 +14,7 @@ export struct Words {
     hotkey: string, hotkey-note: string, press-keys: string, none: string, desktop: string, desktop-note: string,
     corner: string, corner-note: string, corner-button: string, corner-button-note: string,
     off: string, top-left: string, top-right: string, bottom-left: string, bottom-right: string,
-    columns: string, rows: string, cell-size: string, icon-size: string, show-names: string, name-size: string,
+    columns: string, rows: string, cell-size: string, icon-size: string, show-names: string, name-size: string, transparency: string,
     font: string, font-note: string,
     page-name: string, move-up: string, move-down: string, delete: string, new-page: string,
     tagline: string, check-updates: string, open-page: string, website: string,
@@ -28,7 +28,7 @@ export struct Words {
 export enum Setting {
     language, theme, startup, hide-after-launch, hide-on-leave,
     desktop, corner, corner-button,
-    columns, rows, cell-size, icon-size, show-names, name-size,
+    columns, rows, cell-size, icon-size, show-names, name-size, transparency,
 }
 
 export struct Values {
@@ -48,6 +48,8 @@ export struct Values {
     icon-size: int,
     show-names: bool,
     name-size: int,
+    /// In percent.
+    transparency: int,
     font: string,
 }
 
@@ -461,6 +463,11 @@ export component SettingsWindow inherits Window {
                     if root.v.show-names: Row {
                         title: root.t.name-size;
                         Stepper { label: root.t.name-size; value: root.v.name-size; least: 8; most: 24; changed-to(n) => { root.set(Setting.name-size, n); } }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.transparency;
+                        Stepper { label: root.t.transparency; value: root.v.transparency; unit: "%"; least: 0; most: 90; by: 5; changed-to(n) => { root.set(Setting.transparency, n); } }
                     }
                     Line { }
                     Row {

@@ -7,9 +7,10 @@
 //! What needs asking another program is done by a thread that may wait.
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread;
+use std::time::Duration;
 
 use claunch1ms_core::{Corner, Hotkey};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -48,6 +49,8 @@ const LAUNCHER: i32 = 1;
 const ITEMS: i32 = 1000;
 /// How close to the corner, in pixels, is in it.
 const CLOSE: i32 = 2;
+/// So long Explorer gets to select what was clicked.
+const SETTLE: Duration = Duration::from_millis(15);
 /// `LVM_GETSELECTEDCOUNT`.
 const LVM_GETSELECTEDCOUNT: u32 = 0x1000 + 50;
 
@@ -77,6 +80,23 @@ pub struct Wanted {
 
 /// The thread's window, as a raw handle.
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+
+/// The click that was found to be on an empty spot of the desktop, by
+/// [`mark`]; 0 is none.
+static EMPTY: AtomicU64 = AtomicU64::new(0);
+
+/// A click, by the time its button went down.
+fn mark(time: u32) -> u64 {
+    1 << 32 | u64::from(time)
+}
+
+/// What the desktop thread is to look at.
+enum Look {
+    /// A click that may become a double-click, by its [`mark`].
+    First(u64, POINT),
+    /// A double-click.
+    Second(POINT),
+}
 
 fn post(message: u32, payload: isize) -> bool {
     let window = HWND(WINDOW.load(Ordering::Acquire) as *mut _);
@@ -152,21 +172,20 @@ struct State {
     last_down: Option<(u32, POINT)>,
     /// The button that is down made it a double-click.
     doubled: bool,
-    checks: mpsc::Sender<POINT>,
+    /// The left button is down and nobody else knows.
+    kept: bool,
+    checks: mpsc::Sender<Look>,
 }
 
 thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
-fn with_state(f: impl FnOnce(&mut State)) {
-    STATE.with(|cell| {
-        if let Ok(mut state) = cell.try_borrow_mut()
-            && let Some(state) = state.as_mut()
-        {
-            f(state);
-        }
-    });
+fn with_state<T: Default>(f: impl FnOnce(&mut State) -> T) -> T {
+    STATE.with(|cell| match cell.try_borrow_mut() {
+        Ok(mut state) => state.as_mut().map(f).unwrap_or_default(),
+        Err(_) => T::default(),
+    })
 }
 
 fn make_window() -> windows::core::Result<HWND> {
@@ -205,11 +224,23 @@ fn run(ready: &mpsc::Sender<Result<(), String>>) {
             return;
         }
     };
-    let (checks, points) = mpsc::channel::<POINT>();
+    let (checks, looks) = mpsc::channel::<Look>();
     let _ = thread::Builder::new().name("desktop".into()).spawn(move || {
-        for point in points {
-            if is_empty_desktop_spot(point) {
-                tell(Event::Desktop(point.x, point.y));
+        for look in looks {
+            match look {
+                Look::First(mark, point) => {
+                    if desktop_at(point).is_some() {
+                        thread::sleep(SETTLE);
+                        if is_empty_desktop_spot(point) {
+                            EMPTY.store(mark, Ordering::Release);
+                        }
+                    }
+                }
+                Look::Second(point) => {
+                    if is_empty_desktop_spot(point) {
+                        tell(Event::Desktop(point.x, point.y));
+                    }
+                }
             }
         }
     });
@@ -225,6 +256,7 @@ fn run(ready: &mpsc::Sender<Result<(), String>>) {
         monitor: None,
         last_down: None,
         doubled: false,
+        kept: false,
         checks,
     }));
     WINDOW.store(window.0 as isize, Ordering::Release);
@@ -269,7 +301,9 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
     if code >= 0 {
         // SAFETY: for this hook it points at such a structure.
         let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
-        with_state(|state| state.on_mouse(wparam.0 as u32, info));
+        if with_state(|state| state.on_mouse(wparam.0 as u32, info)) {
+            return LRESULT(1);
+        }
     }
     // SAFETY: passes the event on, unchanged.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
@@ -333,27 +367,32 @@ impl State {
         }
     }
 
-    fn on_mouse(&mut self, message: u32, info: &MSLLHOOKSTRUCT) {
+    /// Whether to keep it from everybody else.
+    fn on_mouse(&mut self, message: u32, info: &MSLLHOOKSTRUCT) -> bool {
         self.seen = info.pt;
         let button = match message {
             WM_LBUTTONDOWN | WM_LBUTTONUP => 1,
             WM_RBUTTONDOWN | WM_RBUTTONUP => 2,
             WM_MBUTTONDOWN | WM_MBUTTONUP => 4,
             WM_MOUSEMOVE => 0,
-            _ => return,
+            _ => return false,
         };
         let down = matches!(message, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN);
+        if button == 1 && (down || self.kept) && self.on_left(down, info) {
+            return true;
+        }
         if down {
             self.buttons |= button;
         } else {
             self.buttons &= !button;
         }
-        if button == 1 && self.wanted.desktop {
+        if button == 1 && !down {
             self.on_left(down, info);
         }
         if (down || button == 0) && self.wanted.corner != Corner::None {
             self.on_corner(info.pt);
         }
+        false
     }
 
     fn on_corner(&mut self, point: POINT) {
@@ -388,26 +427,50 @@ impl State {
         }
     }
 
-    /// A double-click is told when its last button goes up: by then the
-    /// desktop has done with it, and does not take the keyboard back.
-    fn on_left(&mut self, down: bool, info: &MSLLHOOKSTRUCT) {
+    /// Look for a double-click on the desktop. Whether the first click was on
+    /// an empty spot is found out before the second comes, so the launcher is
+    /// there as soon as the button is down again. That press is kept from the
+    /// desktop, which would take the keyboard back.
+    ///
+    /// Should Explorer be slow to say, it is told when the button goes up: by
+    /// then the desktop has done with it.
+    fn on_left(&mut self, down: bool, info: &MSLLHOOKSTRUCT) -> bool {
         if !down {
-            if std::mem::take(&mut self.doubled) {
-                let _ = self.checks.send(info.pt);
-            }
-            return;
+            let look = match self.last_down {
+                _ if std::mem::take(&mut self.kept) => return true,
+                _ if std::mem::take(&mut self.doubled) => Look::Second(info.pt),
+                Some((time, _)) if self.wanted.desktop => Look::First(mark(time), info.pt),
+                _ => return false,
+            };
+            let _ = self.checks.send(look);
+            return false;
+        }
+        self.kept = false;
+        if !self.wanted.desktop {
+            self.last_down = None;
+            return false;
         }
         // SAFETY: plain questions.
         let (within, w, h) = unsafe {
             (GetDoubleClickTime(), GetSystemMetrics(SM_CXDOUBLECLK), GetSystemMetrics(SM_CYDOUBLECLK))
         };
-        self.doubled = self.last_down.is_some_and(|(time, last)| {
-            info.time.wrapping_sub(time) <= within
+        let first = self.last_down.filter(|(time, last)| {
+            info.time.wrapping_sub(*time) <= within
                 && (info.pt.x - last.x).abs() * 2 <= w
                 && (info.pt.y - last.y).abs() * 2 <= h
         });
+        self.doubled = first.is_some();
         // A third click begins a new one.
         self.last_down = (!self.doubled).then_some((info.time, info.pt));
+        if let Some((time, _)) = first
+            && EMPTY.swap(0, Ordering::AcqRel) == mark(time)
+            && desktop_at(info.pt).is_some()
+        {
+            self.doubled = false;
+            self.kept = true;
+            tell(Event::Desktop(info.pt.x, info.pt.y));
+        }
+        self.kept
     }
 }
 
@@ -453,42 +516,57 @@ pub fn is_fullscreen_app_active() -> bool {
     }
 }
 
-/// Whether `point` is on the desktop and not on an icon. May wait for
-/// Explorer, 200 ms at most.
-fn is_empty_desktop_spot(point: POINT) -> bool {
-    // SAFETY: read-only window queries; SendMessageTimeout cannot hang.
+/// The desktop at this point.
+enum Desktop {
+    /// With its icons, a list.
+    Icons(HWND),
+    /// With the icons hidden.
+    Bare,
+}
+
+/// The desktop, if that is what is at `point`. Never waits.
+fn desktop_at(point: POINT) -> Option<Desktop> {
+    let is_host = |hwnd| matches!(class_name(hwnd).as_str(), "Progman" | "WorkerW");
+    // SAFETY: read-only window queries.
     unsafe {
         let hwnd = WindowFromPoint(point);
         if hwnd.is_invalid() {
-            return false;
+            return None;
         }
-        match class_name(hwnd).as_str() {
-            // The desktop with icons hidden.
-            "Progman" | "WorkerW" => true,
-            "SysListView32" => {
-                let Ok(view) = GetParent(hwnd) else { return false };
-                if class_name(view) != "SHELLDLL_DefView" {
-                    return false;
-                }
-                let Ok(host) = GetParent(view) else { return false };
-                if !matches!(class_name(host).as_str(), "Progman" | "WorkerW") {
-                    return false;
-                }
-                // The first click of a double-click on empty space clears the
-                // selection; on an icon it selects that icon.
-                let mut selected = 0usize;
-                let answered = SendMessageTimeoutW(
-                    hwnd,
+        if is_host(hwnd) {
+            return Some(Desktop::Bare);
+        }
+        if class_name(hwnd) != "SysListView32" {
+            return None;
+        }
+        let view = GetParent(hwnd).ok().filter(|view| class_name(*view) == "SHELLDLL_DefView")?;
+        GetParent(view).ok().filter(|host| is_host(*host)).map(|_| Desktop::Icons(hwnd))
+    }
+}
+
+/// Whether `point` is on the desktop and not on an icon, after it was
+/// clicked. May wait for Explorer, 200 ms at most.
+fn is_empty_desktop_spot(point: POINT) -> bool {
+    match desktop_at(point) {
+        None => false,
+        Some(Desktop::Bare) => true,
+        Some(Desktop::Icons(list)) => {
+            // A click on empty space clears the selection; on an icon it
+            // selects that icon.
+            let mut selected = 0usize;
+            // SAFETY: a question that cannot hang.
+            let answered = unsafe {
+                SendMessageTimeoutW(
+                    list,
                     LVM_GETSELECTEDCOUNT,
                     WPARAM(0),
                     LPARAM(0),
                     SMTO_ABORTIFHUNG,
                     200,
                     Some(&mut selected),
-                );
-                answered.0 != 0 && selected == 0
-            }
-            _ => false,
+                )
+            };
+            answered.0 != 0 && selected == 0
         }
     }
 }
