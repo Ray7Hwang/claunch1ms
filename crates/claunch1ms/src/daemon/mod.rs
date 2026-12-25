@@ -171,6 +171,15 @@ impl App {
     }
 
     fn on(&mut self, window: &Window, notice: Notice) {
+        // Hidden again, or changed while hidden: once it is quiet, rest.
+        let stirred = notice != Notice::Timer(TRIM);
+        self.follow(window, notice);
+        if stirred && !self.is_shown() {
+            window.after(TRIM, Duration::from_secs(5));
+        }
+    }
+
+    fn follow(&mut self, window: &Window, notice: Notice) {
         match notice {
             Notice::Wake => self.on_wake(window),
             Notice::Request(request) => self.on_request(window, request),
@@ -190,7 +199,16 @@ impl App {
             Notice::Timer(LEAVE) => self.on_left(window),
             Notice::Timer(TOAST) => self.launcher.show_toast("", false),
             Notice::Timer(RESUME) => self.release(window, false),
-            Notice::Timer(TRIM) => process::trim_memory(),
+            Notice::Timer(TRIM) => {
+                if let Some(popup) = self.popup {
+                    popup.settle();
+                }
+                if self.launcher.is_moving() && !self.is_shown() {
+                    window.after(TRIM, Duration::from_millis(200));
+                } else {
+                    process::trim_memory();
+                }
+            }
             Notice::Timer(RETRY) => self.listen(),
             Notice::Timer(_) => {}
             Notice::Files => self.on_files(),
@@ -419,7 +437,6 @@ impl App {
         popup.hide();
         self.launcher.show_toast("", false);
         window.cancel(LEAVE);
-        window.after(TRIM, Duration::from_secs(5));
     }
 
     fn expect_leaving(&self, window: &Window) {

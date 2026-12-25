@@ -131,6 +131,7 @@ export component LauncherWindow inherits Window {
     preferred-width: root.wanted-width;
     preferred-height: root.wanted-height;
     init => {
+        Theme.quick = 0ms;
         Theme.dark = root.is-dark;
         keys.focus();
     }

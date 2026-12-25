@@ -8,13 +8,12 @@
 use claunch1ms_core::Corner;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED,
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWMWINDOWATTRIBUTE, DwmEnableBlurBehindWindow,
-    DwmSetWindowAttribute,
+    DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    CreateRectRgn, DeleteObject, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
-    RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow, ScreenToClient,
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, RDW_INVALIDATE, RDW_UPDATENOW,
+    RedrawWindow, ScreenToClient,
 };
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -27,8 +26,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowThreadProcessId, HTCAPTION, HWND_TOPMOST, IsWindowVisible, PostMessageW, SW_HIDE, SW_SHOWNA,
     SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_LBUTTONUP, WM_NCLBUTTONDOWN, WS_EX_APPWINDOW,
-    WS_EX_TOOLWINDOW,
+    ShowWindow, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_LBUTTONUP, WM_NCLBUTTONDOWN, WM_PAINT,
+    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 
@@ -154,18 +153,6 @@ impl Popup {
             SetWindowLongPtrW(popup.0, GWL_EXSTYLE, style);
             popup.set(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0);
             popup.set(DWMWA_TRANSITIONS_FORCEDISABLED, 1);
-            // Blur nothing, but heed how solid each pixel is.
-            let nowhere = CreateRectRgn(0, 0, -1, -1);
-            let _ = DwmEnableBlurBehindWindow(
-                popup.0,
-                &DWM_BLURBEHIND {
-                    dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
-                    fEnable: true.into(),
-                    hRgnBlur: nowhere,
-                    ..Default::default()
-                },
-            );
-            let _ = DeleteObject(nowhere.into());
             let _ = SetWindowSubclass(popup.0, Some(subclass_proc), 1, 0);
         }
         popup
@@ -212,6 +199,16 @@ impl Popup {
     pub fn draw(&self) {
         // SAFETY: as in `show`.
         let _ = unsafe { RedrawWindow(Some(self.0), None, None, RDW_INVALIDATE | RDW_UPDATENOW) };
+    }
+
+    /// Draw it once more while it is hidden, where Windows never asks for it.
+    /// The toolkit does, with every refresh of the screen, until it has drawn
+    /// what changed.
+    pub fn settle(&self) {
+        if !self.is_visible() {
+            // SAFETY: as in `show`.
+            unsafe { SendMessageW(self.0, WM_PAINT, None, None) };
+        }
     }
 
     pub fn hide(&self) {

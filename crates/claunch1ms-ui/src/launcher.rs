@@ -143,7 +143,6 @@ impl Launcher {
             .with_winit_window_attributes_hook(|attributes: winit::window::WindowAttributes| {
                 attributes
                     .with_active(false)
-                    .with_transparent(false)
                     // Far off, until it has been taken charge of.
                     .with_position(PhysicalPosition::new(-32000, -32000))
                     .with_skip_taskbar(true)
@@ -214,6 +213,11 @@ impl Launcher {
     /// The window to show and hide, once it is there.
     pub fn popup(&self) -> Option<Popup> {
         self.popup.get()
+    }
+
+    /// Whether the toolkit thinks that something in it is still moving.
+    pub fn is_moving(&self) -> bool {
+        self.window.window().has_active_animations()
     }
 
     pub fn next_act(&self) -> Option<Act> {
