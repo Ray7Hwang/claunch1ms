@@ -181,10 +181,8 @@ fn apply_design(config: &mut Config, design: &str) {
     if let Some(rows) = mode.get_u32("ButtonNumY") {
         layout.rows = u16::try_from(rows).unwrap_or(layout.rows);
     }
-    let size = mode.get_u32("ButtonSizeX").max(mode.get_u32("ButtonSizeY"));
-    if let Some(size) = size.filter(|s| (24..=256).contains(s)) {
-        layout.cell_size = size as f32;
-    }
+    // How large its cells are is left out: here they are as small as the icon
+    // and its name allow.
     if let Some(icon) = mode.get_u32("IconSizeDisp").filter(|s| (16..=256).contains(s)) {
         layout.icon_size = icon as f32;
     }
@@ -476,7 +474,7 @@ Face=Meiryo UI
         assert_eq!(config.pages.len(), 2);
         assert_eq!(config.pages[0].name, "Tools");
         assert_eq!((config.layout.columns, config.layout.rows), (12, 10));
-        assert_eq!(config.layout.cell_size, 58.0);
+        assert_eq!(config.layout.icon_size, 32.0);
         assert_eq!(config.layout.name_size, 12.0);
         assert_eq!(config.layout.font, "HarmonyOS Sans SC");
         assert_eq!(config.general.hide_delay_ms, 250);

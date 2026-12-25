@@ -9,6 +9,8 @@ The first public release.
 
 - Icons on pages: programs, files, folders, web addresses, installed apps and places
   such as the Recycle Bin. Drag them in, drag them around, undo.
+- As dense as icons and names allow, with the spacing you like.
+- A window of any size, by dragging its edges. No icon ever moves because of that.
 - Called by a hotkey, a double-click on the desktop, or a corner of the screen.
 - Search by typing, with pinyin for Chinese names.
 - A hotkey for a single item, run as administrator, go to the window that is open.

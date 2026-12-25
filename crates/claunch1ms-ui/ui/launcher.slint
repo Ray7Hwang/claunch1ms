@@ -32,15 +32,14 @@ export component LauncherWindow inherits Window {
     in property <[Cell]> cells;
     in property <int> columns: 8;
     in property <int> rows: 5;
-    /// With text of the usual size.
-    in property <length> cell-size: 76px;
+    /// The size the user gave the window; 0: as large as the cells need.
+    in property <length> own-width;
+    in property <length> own-height;
     in property <length> icon-size: 40px;
+    in property <length> gap: 4px;
     in property <bool> names: true;
     in property <length> name-size: 12px;
     in property <string> font;
-    /// The room there is on the screen.
-    in property <length> room-width: 9999px;
-    in property <length> room-height: 9999px;
     /// How much the background hides of what is behind, 0 to 1.
     in property <float> solid: 1;
     /// 0 as Windows is set, 1 light, 2 dark.
@@ -51,9 +50,11 @@ export component LauncherWindow inherits Window {
     in property <bool> pinned;
     in property <string> toast;
     in property <bool> toast-undo;
-    /// The first row on screen.
+    /// The first row and column on screen.
     in property <int> top;
+    in property <int> left;
     in property <int> total-rows;
+    in property <int> total-columns;
     /// The cell that is lit, by the pointer or the keyboard.
     in-out property <int> hot-row: -1;
     in-out property <int> hot-col: -1;
@@ -67,10 +68,19 @@ export component LauncherWindow inherits Window {
     out property <int> drag-row: root.is-in-grid(root.drag-x, root.drag-y)
         ? floor((root.drag-y - grid.y) / root.cell) + root.top : -1;
     out property <int> drag-col: root.is-in-grid(root.drag-x, root.drag-y)
-        ? floor((root.drag-x - grid.x) / root.cell) : -1;
+        ? floor((root.drag-x - grid.x) / root.cell) + root.left : -1;
 
-    out property <length> wanted-width: root.columns * root.cell + 2 * root.edge;
-    out property <length> wanted-height: root.head + root.rows * root.cell + root.edge;
+    out property <length> wanted-width: root.own-width > 0px ? root.own-width
+        : root.columns * root.cell + 2 * root.edge;
+    out property <length> wanted-height: root.own-height > 0px ? root.own-height
+        : root.head + root.rows * root.cell + root.edge;
+    /// A cell is always a square, as small as its icon and name allow: four
+    /// Chinese characters, or about eight letters.
+    out property <length> cell:
+        ceil((max(root.icon-size + root.name-line, root.names ? 4 * root.name-height : 0px) + root.gap) / 1px) * 1px;
+    /// What of the window is not the grid.
+    out property <length> around-width: 2 * root.edge;
+    out property <length> around-height: root.head + root.edge;
 
     callback opened(row: int, col: int, control: bool, shift: bool);
     callback menu(row: int, col: int);
@@ -80,7 +90,7 @@ export component LauncherWindow inherits Window {
     callback lifted(row: int, col: int) -> bool;
     /// The pointer came to another cell: sets the tip.
     callback hovered(row: int, col: int);
-    callback wheel(lines: float, over-head: bool);
+    callback wheel(down: float, across: float, over-head: bool, control: bool);
     callback key(text: string, control: bool, alt: bool, shift: bool);
     callback page-picked(index: int);
     callback page-menu(index: int);
@@ -90,15 +100,13 @@ export component LauncherWindow inherits Window {
     /// The head was taken hold of, to move the window.
     callback head-grabbed();
 
-    /// With larger text the cells grow as well, for the names to fit as they
-    /// did, but not beyond the screen.
-    property <length> cell: !root.names ? root.cell-size : max(root.cell-size, min(
-        round(root.cell-size / 1px * Theme.scale) * 1px,
-        floor((root.room-width - 2 * root.edge) / root.columns / 1px) * 1px,
-        floor((root.room-height - root.head - root.edge) / root.rows / 1px) * 1px));
     property <length> name-height: root.name-size * Theme.scale;
-    property <length> edge: 8px;
-    property <length> head: 40px * Theme.scale;
+    property <length> name-line: root.names ? 1.25 * root.name-height : 0px;
+    property <length> edge: 6px;
+    property <length> head: 34px * Theme.scale;
+    /// So many whole cells are on screen now, also while it is resized.
+    property <int> seen-rows: max(1, floor(grid.height / root.cell + 0.01));
+    property <int> seen-columns: max(1, floor(grid.width / root.cell + 0.01));
     property <bool> lifting;
     property <int> from-row: -1;
     property <int> from-col: -1;
@@ -110,7 +118,7 @@ export component LauncherWindow inherits Window {
         : root.appearance == 2;
 
     function is-in-grid(x: length, y: length) -> bool {
-        return x >= grid.x && x < grid.x + root.columns * root.cell && y >= grid.y && y < grid.y + root.rows * root.cell;
+        return x >= grid.x && x < grid.x + grid.width && y >= grid.y && y < grid.y + grid.height;
     }
     function hover(row: int, col: int) {
         if (row != root.hot-row || col != root.hot-col) {
@@ -120,6 +128,12 @@ export component LauncherWindow inherits Window {
             if (root.tip-name == "") {
                 root.tip = false;
             }
+        }
+    }
+    /// The cell the pointer is on is the one that is lit.
+    public function point() {
+        if (touch.has-hover && touch.inside && !touch.held) {
+            root.hover(touch.at-row, touch.at-col);
         }
     }
     /// As it is to look when it is shown next.
@@ -176,7 +190,7 @@ export component LauncherWindow inherits Window {
             }
         }
         scroll-event(e) => {
-            root.wheel(e.delta-y / 1px, true);
+            root.wheel(e.delta-y / 1px, e.delta-x / 1px, true, false);
             return accept;
         }
         HorizontalLayout {
@@ -254,7 +268,7 @@ export component LauncherWindow inherits Window {
                             }
                         }
                         scroll-event(e) => {
-                            root.wheel(e.delta-y / 1px, true);
+                            root.wheel(e.delta-y / 1px, e.delta-x / 1px, true, false);
                             return accept;
                         }
                     }
@@ -304,11 +318,11 @@ export component LauncherWindow inherits Window {
         height: root.height - root.head - root.edge;
         clip: true;
         // The cell under the pointer, whether there is something in it or not.
-        if root.hot-row >= root.top && root.hot-row < root.top + root.rows && root.hot-col >= 0 && !root.dragging: Rectangle {
-            x: root.hot-col * root.cell + 1px;
-            y: (root.hot-row - root.top) * root.cell + 1px;
-            width: root.cell - 2px;
-            height: root.cell - 2px;
+        if root.hot-row >= root.top && root.hot-col >= root.left && !root.dragging: Rectangle {
+            x: (root.hot-col - root.left) * root.cell;
+            y: (root.hot-row - root.top) * root.cell;
+            width: root.cell;
+            height: root.cell;
             border-radius: 4px;
             border-width: 1px;
             border-color: Theme.ink.with-alpha(0.7);
@@ -316,10 +330,9 @@ export component LauncherWindow inherits Window {
         }
         for cell in root.cells: item := Rectangle {
             property <bool> hot: root.hot-row == cell.row && root.hot-col == cell.col && !root.dragging;
-            property <length> text-height: root.names ? min(root.cell - root.icon-size - 4px, root.name-height * 1.5) : 0px;
-            property <length> above: max(2px, (root.cell - root.icon-size - self.text-height) / 2);
-            visible: cell.row >= root.top - 1 && cell.row <= root.top + root.rows;
-            x: cell.col * root.cell;
+            property <length> above: (root.cell - root.icon-size - root.name-line) / 2;
+            visible: cell.row >= root.top && cell.col >= root.left && self.x < grid.width && self.y < grid.height;
+            x: (cell.col - root.left) * root.cell;
             y: (cell.row - root.top) * root.cell;
             width: root.cell;
             height: root.cell;
@@ -353,10 +366,11 @@ export component LauncherWindow inherits Window {
                 }
             }
             if root.names: Label {
-                x: 2px;
+                x: (parent.width - self.width) / 2;
                 y: item.above + root.icon-size;
-                width: parent.width - 4px;
-                height: item.text-height;
+                // Two names side by side are not to run into each other.
+                width: parent.width - min(root.gap, 3px);
+                height: root.name-line;
                 text: cell.name;
                 font-size: root.name-height;
                 horizontal-alignment: center;
@@ -364,10 +378,10 @@ export component LauncherWindow inherits Window {
             }
         }
         if root.dragging && root.drag-row >= 0: Rectangle {
-            x: root.drag-col * root.cell + 1px;
-            y: (root.drag-row - root.top) * root.cell + 1px;
-            width: root.cell - 2px;
-            height: root.cell - 2px;
+            x: (root.drag-col - root.left) * root.cell;
+            y: (root.drag-row - root.top) * root.cell;
+            width: root.cell;
+            height: root.cell;
             border-radius: Theme.round;
             border-width: 2px;
             border-color: Theme.accent;
@@ -382,9 +396,9 @@ export component LauncherWindow inherits Window {
         }
         touch := TouchArea {
             property <int> at-row: floor(self.mouse-y / root.cell) + root.top;
-            property <int> at-col: floor(self.mouse-x / root.cell);
+            property <int> at-col: floor(self.mouse-x / root.cell) + root.left;
             property <bool> inside: self.mouse-x >= 0px && self.mouse-y >= 0px
-                && self.mouse-x < root.columns * root.cell && self.mouse-y < root.rows * root.cell;
+                && self.mouse-x < self.width && self.mouse-y < self.height;
             property <bool> held;
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.move) {
@@ -432,20 +446,29 @@ export component LauncherWindow inherits Window {
             }
             scroll-event(e) => {
                 root.tip = false;
-                root.wheel(e.delta-y / 1px, false);
+                // Across: a wheel that tilts, a touchpad, or Shift.
+                root.wheel(e.modifiers.shift ? 0 : e.delta-y / 1px,
+                    e.modifiers.shift ? (e.delta-x + e.delta-y) / 1px : e.delta-x / 1px, false, e.modifiers.control);
                 return accept;
             }
         }
     }
-    // How far down the page is.
-    if root.total-rows > root.rows: Rectangle {
-        property <length> room: root.rows * root.cell;
-        x: root.width - 6px;
+    // There is more than fits: how far down and across this is.
+    if root.total-rows > root.seen-rows: Rectangle {
+        x: root.width - 5px;
         width: 3px;
-        y: root.head + self.room * root.top / root.total-rows;
-        height: self.room * root.rows / root.total-rows;
+        y: grid.y + grid.height * root.top / root.total-rows;
+        height: grid.height * root.seen-rows / root.total-rows;
         border-radius: 1.5px;
-        background: Theme.track.with-alpha(0.6);
+        background: Theme.accent.with-alpha(0.8);
+    }
+    if root.total-columns > root.seen-columns: Rectangle {
+        y: root.height - 5px;
+        height: 3px;
+        x: grid.x + grid.width * root.left / root.total-columns;
+        width: grid.width * root.seen-columns / root.total-columns;
+        border-radius: 1.5px;
+        background: Theme.accent.with-alpha(0.8);
     }
 
     if root.lifting: Image {
@@ -457,16 +480,24 @@ export component LauncherWindow inherits Window {
         opacity: 0.9;
     }
 
+    // Told only when the name is not all there under the icon: it covers
+    // the next one.
+    whole-name := Text {
+        property <bool> cut: !root.names || self.preferred-width > root.cell - min(root.gap, 3px);
+        visible: false;
+        text: root.tip-name;
+        font-size: root.name-height;
+    }
     Timer {
         interval: 500ms;
-        running: root.tip-name != "" && !root.tip && touch.has-hover && !touch.pressed;
+        running: root.tip-name != "" && whole-name.cut && !root.tip && touch.has-hover && !touch.pressed;
         triggered => { root.tip = true; }
     }
-    if root.tip && root.tip-name != "" && touch.has-hover && !root.dragging: Rectangle {
+    if root.tip && root.tip-name != "" && whole-name.cut && touch.has-hover && !root.dragging: Rectangle {
         property <length> below: root.head + (root.hot-row - root.top + 1) * root.cell + 2px;
         width: min(root.width - 16px, tip-line.preferred-width);
         height: tip-line.preferred-height;
-        x: clamp(root.edge + (root.hot-col + 0.5) * root.cell - self.width / 2, 8px, root.width - self.width - 8px);
+        x: clamp(root.edge + (root.hot-col - root.left + 0.5) * root.cell - self.width / 2, 8px, root.width - self.width - 8px);
         y: self.below + self.height + 4px <= root.height ? self.below
             : root.head + (root.hot-row - root.top) * root.cell - self.height - 2px;
         border-radius: Theme.round-small;

@@ -15,9 +15,12 @@ pub struct View {
     pub query: String,
     /// What was found, by page and place in its list, best first.
     hits: Vec<(usize, usize)>,
-    /// The first row on screen.
-    pub top: i32,
-    turned: f32,
+    /// So many whole rows and columns are on screen.
+    pub grid: (i32, i32),
+    /// The first row and column on screen.
+    pub first: (i32, i32),
+    /// By the wheel: down, across.
+    turned: (f32, f32),
 }
 
 /// The names of the pages; those without one are numbered.
@@ -30,12 +33,12 @@ pub fn page_names(config: &Config) -> Vec<String> {
 
 impl View {
     /// As it is to be when the launcher is next called: the same page, from
-    /// its top.
+    /// its beginning.
     pub fn rest(&mut self) {
         self.query.clear();
         self.hits.clear();
-        self.top = 0;
-        self.turned = 0.0;
+        self.first = (0, 0);
+        self.turned = (0.0, 0.0);
     }
 
     pub fn go_to(&mut self, page: usize) {
@@ -54,7 +57,7 @@ impl View {
         self.page = self.page.min(config.pages.len().saturating_sub(1));
         self.hits =
             search::search(config, &self.query).into_iter().map(|hit| (hit.page, hit.index)).collect();
-        self.scroll_by(config, 0);
+        self.scroll_by(config, (0, 0));
     }
 
     pub fn is_empty(&self) -> bool {
@@ -71,7 +74,7 @@ impl View {
                 .map(|(i, item)| ((item.row.into(), item.col.into()), self.page, i))
                 .collect();
         }
-        let columns = i32::from(config.layout.columns);
+        let columns = self.grid.1.max(1);
         let cell = |i: usize| (i as i32 / columns, i as i32 % columns);
         self.hits.iter().enumerate().map(|(i, &(page, index))| (cell(i), page, index)).collect()
     }
@@ -101,35 +104,47 @@ impl View {
             .collect()
     }
 
-    pub fn total_rows(&self, config: &Config) -> i32 {
-        let used = self.shown(config).iter().map(|((row, _), ..)| row + 1).max().unwrap_or(0);
-        used.max(config.layout.rows.into())
+    /// How many rows and columns there are, no less than are on screen.
+    pub fn total(&self, config: &Config) -> (i32, i32) {
+        self.shown(config)
+            .iter()
+            .fold(self.grid, |(rows, cols), ((row, col), ..)| (rows.max(row + 1), cols.max(col + 1)))
     }
 
-    pub fn can_scroll(&self, config: &Config) -> bool {
-        self.total_rows(config) > config.layout.rows.into()
+    /// Whether there is more than fits: down, across.
+    pub fn can_scroll(&self, config: &Config) -> (bool, bool) {
+        let total = self.total(config);
+        (total.0 > self.grid.0, total.1 > self.grid.1)
     }
 
-    pub fn scroll_by(&mut self, config: &Config, rows: i32) {
-        self.top = (self.top + rows).clamp(0, self.total_rows(config) - i32::from(config.layout.rows));
+    pub fn scroll_by(&mut self, config: &Config, (rows, cols): (i32, i32)) {
+        let total = self.total(config);
+        self.first = (
+            (self.first.0 + rows).clamp(0, total.0 - self.grid.0),
+            (self.first.1 + cols).clamp(0, total.1 - self.grid.1),
+        );
     }
 
-    /// Scroll no further than it takes to have this row on screen.
-    pub fn reveal(&mut self, config: &Config, row: i32) {
-        self.top = self.top.clamp(row + 1 - i32::from(config.layout.rows), row);
-        self.scroll_by(config, 0);
+    /// Scroll no further than it takes to have this cell on screen.
+    pub fn reveal(&mut self, config: &Config, (row, col): (i32, i32)) {
+        self.first = (
+            self.first.0.clamp((row + 1 - self.grid.0).min(row), row),
+            self.first.1.clamp((col + 1 - self.grid.1).min(col), col),
+        );
+        self.scroll_by(config, (0, 0));
     }
 
-    /// The wheel was turned so far: whole steps, and the rest is kept.
-    pub fn wheel(&mut self, by: f32) -> i32 {
-        if by * self.turned < 0.0 {
-            self.turned = 0.0;
-        }
-        self.turned += by;
-        if self.turned.abs() < NOTCH {
-            return 0;
-        }
-        std::mem::take(&mut self.turned).signum() as i32
+    /// The wheel was turned so far, down and across: whole steps, and the
+    /// rest is kept.
+    pub fn wheel(&mut self, down: f32, across: f32) -> (i32, i32) {
+        let step = |turned: &mut f32, by: f32| {
+            if by * *turned < 0.0 {
+                *turned = 0.0;
+            }
+            *turned += by;
+            if turned.abs() < NOTCH { 0 } else { std::mem::take(turned).signum() as i32 }
+        };
+        (step(&mut self.turned.0, down), step(&mut self.turned.1, across))
     }
 
     /// Where an arrow key leads from this cell; from nowhere, to the first.
@@ -188,23 +203,25 @@ mod tests {
 
     #[test]
     fn it_scrolls_no_further_than_it_must() {
-        let (mut view, config) = (View::default(), config());
-        assert!(view.can_scroll(&config));
-        view.reveal(&config, 9);
-        assert_eq!(view.top, 5);
-        view.reveal(&config, 7);
-        assert_eq!(view.top, 5);
-        view.scroll_by(&config, 100);
-        assert_eq!(view.top, 5);
+        let (mut view, config) = (View { grid: (5, 3), ..View::default() }, config());
+        assert_eq!((view.can_scroll(&config), view.total(&config)), ((true, true), (10, 4)));
+        view.reveal(&config, (9, 0));
+        assert_eq!(view.first, (5, 0));
+        view.reveal(&config, (7, 3));
+        assert_eq!(view.first, (5, 1));
+        view.scroll_by(&config, (100, -100));
+        assert_eq!(view.first, (5, 0));
         view.search(&config, "i2".into());
-        assert_eq!((view.top, view.can_scroll(&config)), (0, false));
+        assert_eq!((view.first, view.can_scroll(&config)), ((0, 0), (false, false)));
         assert_eq!(view.place_of(&config, (0, 0)), Some((0, 2)));
     }
 
     #[test]
     fn a_touchpad_adds_up() {
         let mut view = View::default();
-        assert_eq!([view.wheel(15.0), view.wheel(15.0), view.wheel(15.0)], [0, 0, 1]);
-        assert_eq!([view.wheel(15.0), view.wheel(-60.0), view.wheel(60.0)], [0, -1, 1]);
+        let mut wheel = |down| view.wheel(down, 0.0).0;
+        assert_eq!([wheel(15.0), wheel(15.0), wheel(15.0)], [0, 0, 1]);
+        assert_eq!([wheel(15.0), wheel(-60.0), wheel(60.0)], [0, -1, 1]);
+        assert_eq!(view.wheel(0.0, -60.0), (0, -1));
     }
 }

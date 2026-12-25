@@ -66,6 +66,9 @@ CLaunch 自己的檔案只讀取，不更動。之後也可以隨時在「設定
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 或 <kbd>Ctrl</kbd>+點選 | 開啟，啟動器不收起 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | 以系統管理員身分開啟 |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd>、<kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd>、在分頁標籤上捲動滾輪 | 換頁 |
+| 拖曳視窗邊緣 | 調整視窗大小；圖示都留在原來的位置，放不下的用滾輪就能看到（<kbd>Shift</kbd>+滾輪左右捲動） |
+| 按兩下視窗邊緣 | 讓視窗剛好放下所有圖示 |
+| <kbd>Ctrl</kbd>+滾輪 | 放大或縮小圖示 |
 | 拖曳圖示 | 移動，也可以移到別的頁面 |
 | 把檔案拖到程式上 | 用這個程式開啟，或是新增到這裡 |
 | <kbd>Alt</kbd>+<kbd>Enter</kbd>、<kbd>Delete</kbd> | 內容、移除 |

@@ -66,6 +66,9 @@ CLaunch 自己的文件只读取，不改动。以后也可以随时在“设置
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 或 <kbd>Ctrl</kbd>+点击 | 打开，启动器不收起 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | 以管理员身份打开 |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd>、<kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd>、在标签上滚动滚轮 | 翻页 |
+| 拖动窗口边缘 | 调整窗口大小；图标都留在原来的位置，放不下的用滚轮就能看到（<kbd>Shift</kbd>+滚轮左右滚动） |
+| 双击窗口边缘 | 让窗口刚好放下全部图标 |
+| <kbd>Ctrl</kbd>+滚轮 | 放大或缩小图标 |
 | 拖动图标 | 移动，也可以移到别的页面 |
 | 把文件拖到程序上 | 用这个程序打开，或者添加到这里 |
 | <kbd>Alt</kbd>+<kbd>Enter</kbd>、<kbd>Delete</kbd> | 属性、移除 |

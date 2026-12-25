@@ -5,7 +5,10 @@
 //! scale, and only uncovered when it has been drawn: no flash of what it
 //! showed the last time.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use claunch1ms_core::Corner;
+use claunch1ms_core::model::MIN_WINDOW;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
@@ -17,21 +20,32 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, ReleaseCapture, SetFocus, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    GetAsyncKeyState, ReleaseCapture, SetFocus, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+    VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
-    GetWindowThreadProcessId, HTCAPTION, HWND_TOPMOST, IsWindowVisible, PostMessageW, SW_HIDE, SW_SHOWNA,
-    SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_LBUTTONUP, WM_NCLBUTTONDOWN, WM_PAINT,
-    WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT, HTRIGHT,
+    HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_TOPMOST, IsWindowVisible, MINMAXINFO, PostMessageW, SW_HIDE,
+    SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
+    WM_LBUTTONUP, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
+    WM_PAINT, WM_SIZING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 
 use crate::main_window::{self, Notice};
+
+/// So far in from its edge the window is taken hold of to resize it, and so
+/// far from a corner both ways at once, in units of 1/96 inch.
+const EDGE: f32 = 5.0;
+const CORNER: f32 = 14.0;
+
+/// An edge of the window is being dragged.
+static SIZING: AtomicBool = AtomicBool::new(false);
 
 /// A screen, in pixels, with its scale (1 = 96 dots per inch).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -62,6 +76,27 @@ impl Rect {
 
     pub fn contains(&self, x: i32, y: i32) -> bool {
         (self.left..self.right).contains(&x) && (self.top..self.bottom).contains(&y)
+    }
+
+    /// What of a window the point is on, as Windows calls it: an edge or a
+    /// corner to resize it by, or the inside.
+    fn part_at(&self, x: i32, y: i32, scale: f32) -> u32 {
+        let (left, right) = (x - self.left, self.right - 1 - x);
+        let (top, bottom) = (y - self.top, self.bottom - 1 - y);
+        let (edge, corner) = ((EDGE * scale) as i32, (CORNER * scale) as i32);
+        if left.min(right).min(top).min(bottom) >= edge {
+            return HTCLIENT;
+        }
+        match (left < corner, right < corner, top < corner, bottom < corner) {
+            (true, _, true, _) => HTTOPLEFT,
+            (_, true, true, _) => HTTOPRIGHT,
+            (true, _, _, true) => HTBOTTOMLEFT,
+            (_, true, _, true) => HTBOTTOMRIGHT,
+            _ if left < edge => HTLEFT,
+            _ if right < edge => HTRIGHT,
+            _ if top < edge => HTTOP,
+            _ => HTBOTTOM,
+        }
     }
 
     /// Grown until this point is in it.
@@ -136,6 +171,10 @@ pub fn place(anchor: Anchor, (width, height): (f32, f32)) -> Rect {
             if matches!(corner, Corner::TopLeft | Corner::TopRight) { work.top } else { work.bottom },
         ),
     };
+    within(work, left, top, w, h)
+}
+
+fn within(work: Rect, left: i32, top: i32, w: i32, h: i32) -> Rect {
     let left = left.clamp(work.left, work.right - w);
     let top = top.clamp(work.top, work.bottom - h);
     Rect { left, top, right: left + w, bottom: top + h }
@@ -188,6 +227,28 @@ impl Popup {
         }
         if focus {
             bring_to_front(self.0);
+        }
+    }
+
+    /// The screen it is on.
+    pub fn monitor(&self) -> Monitor {
+        let rect = self.rect();
+        monitor_at((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2)
+    }
+
+    /// How large it is, in units of 1/96 inch.
+    pub fn size(&self) -> (f32, f32) {
+        let (rect, scale) = (self.rect(), self.monitor().scale);
+        (rect.width() as f32 / scale, rect.height() as f32 / scale)
+    }
+
+    /// Give it another size (in units of 1/96 inch) where it is.
+    pub fn resize(&self, (width, height): (f32, f32)) {
+        let (Monitor { work, scale, .. }, now) = (self.monitor(), self.rect());
+        let w = ((width * scale).round() as i32).min(work.width());
+        let h = ((height * scale).round() as i32).min(work.height());
+        if (w, h) != (now.width(), now.height()) {
+            self.move_to(within(work, now.left, now.top, w, h));
         }
     }
 
@@ -265,6 +326,11 @@ impl Popup {
     }
 }
 
+fn scale_of(hwnd: HWND) -> f32 {
+    // SAFETY: a plain question.
+    unsafe { GetDpiForWindow(hwnd) }.max(96) as f32 / 96.0
+}
+
 /// A point of the screen, as one of the window.
 pub(crate) fn to_client(hwnd: HWND, x: i32, y: i32) -> (i32, i32) {
     let mut p = POINT { x, y };
@@ -283,7 +349,43 @@ unsafe extern "system" fn subclass_proc(
 ) -> LRESULT {
     match msg {
         WM_ACTIVATE if wparam.0 as u32 & 0xFFFF == WA_INACTIVE => main_window::send(Notice::Deactivated),
-        WM_MOUSELEAVE => main_window::send(Notice::PointerLeft),
+        WM_MOUSELEAVE | WM_NCMOUSELEAVE => main_window::send(Notice::PointerLeft),
+        // The window has no border: its outermost pixels are one.
+        WM_NCHITTEST => {
+            let (x, y) = (lparam.0 as i16 as i32, (lparam.0 >> 16) as i16 as i32);
+            let part = Popup(hwnd).rect().part_at(x, y, scale_of(hwnd));
+            if part != HTCLIENT {
+                return LRESULT(part as isize);
+            }
+        }
+        // On the edge the pointer has left what the toolkit watches.
+        WM_NCMOUSEMOVE => {
+            let mut wanted = TRACKMOUSEEVENT {
+                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE | TME_NONCLIENT,
+                hwndTrack: hwnd,
+                dwHoverTime: 0,
+            };
+            // SAFETY: the structure carries its size.
+            let _ = unsafe { TrackMouseEvent(&mut wanted) };
+        }
+        // Windows would make it as high as the screen.
+        WM_NCLBUTTONDBLCLK if wparam.0 as u32 != HTCAPTION => {
+            main_window::send(Notice::EdgeDoubleClicked);
+            return LRESULT(0);
+        }
+        WM_SIZING => SIZING.store(true, Ordering::Relaxed),
+        WM_EXITSIZEMOVE if SIZING.swap(false, Ordering::Relaxed) => main_window::send(Notice::Resized),
+        WM_GETMINMAXINFO => {
+            // SAFETY: exactly what Windows passed us.
+            let result = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+            let scale = scale_of(hwnd);
+            // SAFETY: with this message Windows passes such a structure.
+            let info = unsafe { &mut *(lparam.0 as *mut MINMAXINFO) };
+            info.ptMinTrackSize =
+                POINT { x: (MIN_WINDOW.0 * scale).round() as i32, y: (MIN_WINDOW.1 * scale).round() as i32 };
+            return result;
+        }
         WM_CLOSE => {
             main_window::send(Notice::Close);
             return LRESULT(0);
@@ -330,5 +432,15 @@ mod tests {
         assert!(rect.contains(work.left, work.top) && !rect.contains(rect.right, rect.top));
         let grown = rect.with(rect.right, rect.top - 1);
         assert!(grown.contains(rect.right, rect.top - 1) && grown.contains(rect.left, rect.bottom - 1));
+    }
+
+    #[test]
+    fn its_outermost_pixels_resize_it() {
+        let rect = Rect { left: -100, top: 50, right: 200, bottom: 250 };
+        let part = |x, y| rect.part_at(x, y, 1.0);
+        assert_eq!([part(-100, 150), part(199, 150)], [HTLEFT, HTRIGHT]);
+        assert_eq!([part(50, 50), part(50, 249)], [HTTOP, HTBOTTOM]);
+        assert_eq!([part(-100, 60), part(190, 249)], [HTTOPLEFT, HTBOTTOMRIGHT]);
+        assert_eq!([part(-95, 150), part(-90, 60), part(50, 244)], [HTCLIENT; 3]);
     }
 }

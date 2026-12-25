@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use claunch1ms_core::i18n::Texts;
-use claunch1ms_core::model::{Config, Item};
+use claunch1ms_core::model::{Config, Item, MIN_WINDOW};
 use claunch1ms_win::icons;
 use claunch1ms_win::main_window::{self, Notice};
 use claunch1ms_win::popup::Popup;
@@ -45,10 +45,12 @@ pub enum Act {
         row: i32,
         col: i32,
     },
-    /// So far, positive up; over the head or the grid.
+    /// So far, positive up and to the left; over the head or the grid.
     Wheel {
-        by: f32,
+        down: f32,
+        across: f32,
         over_head: bool,
+        control: bool,
     },
     Key {
         text: String,
@@ -69,13 +71,24 @@ pub enum Act {
 pub struct Icons {
     folder: PathBuf,
     size: u32,
+    /// The size they had before.
+    before: u32,
     images: HashMap<PathBuf, Image>,
+    /// Those of them that are still of the size before.
+    lent: HashSet<PathBuf>,
     missing: HashSet<PathBuf>,
 }
 
 impl Icons {
     pub fn new(folder: PathBuf) -> Icons {
-        Icons { folder, size: 0, images: HashMap::new(), missing: HashSet::new() }
+        Icons {
+            folder,
+            size: 0,
+            before: 0,
+            images: HashMap::new(),
+            lent: HashSet::new(),
+            missing: HashSet::new(),
+        }
     }
 
     pub fn folder(&self) -> &Path {
@@ -84,7 +97,11 @@ impl Icons {
 
     /// In pixels; `true` if that is another than before.
     pub fn set_size(&mut self, size: u32) -> bool {
-        std::mem::replace(&mut self.size, size) != size
+        if size == self.size {
+            return false;
+        }
+        self.before = std::mem::replace(&mut self.size, size);
+        true
     }
 
     pub fn size(&self) -> u32 {
@@ -94,16 +111,27 @@ impl Icons {
     /// Read what the config needs and is not read yet, and forget the rest.
     pub fn load(&mut self, config: &Config) {
         let mut old = std::mem::take(&mut self.images);
+        let lent = std::mem::take(&mut self.lent);
         self.missing.clear();
         for (_, _, item) in config.items() {
             let file = icons::file(&self.folder, item, self.size);
-            match old.remove(&file).or_else(|| icons::read(&file).map(|p| crate::image(&p))) {
+            // Of two items alike the first took it.
+            if self.images.contains_key(&file) {
+                continue;
+            }
+            let own = if lent.contains(&file) { None } else { old.remove(&file) };
+            match own.or_else(|| icons::read(&file).map(|p| crate::image(&p))) {
                 Some(image) => {
                     self.images.insert(file, image);
                 }
-                // Of two items alike the first took it.
-                None if self.images.contains_key(&file) => {}
                 None => {
+                    // Until it is fetched, the one of the size before stands
+                    // in, drawn larger or smaller.
+                    let before = icons::file(&self.folder, item, self.before);
+                    if let Some(image) = old.remove(&file).or_else(|| old.get(&before).cloned()) {
+                        self.images.insert(file.clone(), image);
+                        self.lent.insert(file.clone());
+                    }
                     self.missing.insert(file);
                 }
             }
@@ -123,6 +151,7 @@ impl Icons {
     pub fn clear(&mut self) {
         let _ = std::fs::remove_dir_all(&self.folder);
         self.images.clear();
+        self.lent.clear();
     }
 }
 
@@ -183,7 +212,7 @@ impl Launcher {
         on!(on_opened(row, col, control, shift) => Act::Open { row, col, control, shift });
         on!(on_menu(row, col) => Act::Menu { row, col });
         on!(on_moved(row, col) => Act::Move { row, col });
-        on!(on_wheel(by, over_head) => Act::Wheel { by, over_head });
+        on!(on_wheel(down, across, over_head, control) => Act::Wheel { down, across, over_head, control });
         on!(on_key(text, control, alt, shift) => Act::Key { text: text.into(), control, alt, shift });
         on!(on_page_picked(page) => Act::Page(page as usize));
         on!(on_page_menu(page) => Act::PageMenu(page as usize));
@@ -236,8 +265,10 @@ impl Launcher {
         });
         w.set_columns(layout.columns.into());
         w.set_rows(layout.rows.into());
-        w.set_cell_size(layout.cell_size);
+        w.set_own_width(layout.width.unwrap_or(0.0));
+        w.set_own_height(layout.height.unwrap_or(0.0));
         w.set_icon_size(layout.icon_size);
+        w.set_gap(layout.gap);
         w.set_names(layout.show_names);
         w.set_name_size(layout.name_size);
         w.set_solid(1.0 - f32::from(layout.transparency) / 100.0);
@@ -246,27 +277,40 @@ impl Launcher {
         w.set_appearance(appearance(config));
     }
 
-    /// Fit it to a screen with this much room, in units of 1/96 inch, and to
-    /// the size text is to have.
-    pub fn fit(&self, room: (f32, f32), text: f32) {
-        self.window.set_room_width(room.0);
-        self.window.set_room_height(room.1);
-        self.window.global::<Theme>().set_scale(text);
+    /// The size text is to have, as Windows' "Text size" says.
+    pub fn set_text_scale(&self, scale: f32) {
+        self.window.global::<Theme>().set_scale(scale);
     }
 
     /// How large it is to be, in units of 1/96 inch.
     pub fn size(&self) -> (f32, f32) {
-        (self.window.get_wanted_width(), self.window.get_wanted_height())
+        let w = &self.window;
+        (w.get_wanted_width().max(MIN_WINDOW.0), w.get_wanted_height().max(MIN_WINDOW.1))
     }
 
-    pub fn show_cells(&self, cells: Vec<Cell>, top: i32, total_rows: i32) {
+    /// So many whole rows and columns are seen in a window of this size.
+    pub fn grid(&self, (width, height): (f32, f32)) -> (i32, i32) {
+        let w = &self.window;
+        // A cell is not to be lost to rounding.
+        let whole = |room: f32, cell: f32| ((room / cell + 0.01) as i32).max(1);
+        (
+            whole(height - w.get_around_height(), w.get_cell()),
+            whole(width - w.get_around_width(), w.get_cell()),
+        )
+    }
+
+    /// `total` is how many rows and columns there are, `first` the ones to
+    /// begin with.
+    pub fn show_cells(&self, cells: Vec<Cell>, first: (i32, i32), total: (i32, i32)) {
         self.cells.set_vec(cells);
-        self.window.set_total_rows(total_rows);
-        self.scroll(top);
+        self.window.set_total_rows(total.0);
+        self.window.set_total_columns(total.1);
+        self.scroll(first);
     }
 
-    pub fn scroll(&self, top: i32) {
+    pub fn scroll(&self, (top, left): (i32, i32)) {
         self.window.set_top(top);
+        self.window.set_left(left);
     }
 
     pub fn show_head(&self, pages: &[String], page: usize, query: &str, pinned: bool) {
@@ -293,6 +337,11 @@ impl Launcher {
         self.window.set_hot_row(row);
         self.window.set_hot_col(col);
         self.window.set_tip_name("".into());
+    }
+
+    /// Light the cell under the pointer: the wheel moved the cells, not it.
+    pub fn point(&self) {
+        self.window.invoke_point();
     }
 
     /// Ready to be shown anew.

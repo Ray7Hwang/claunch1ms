@@ -78,6 +78,9 @@ suspending the screen saver. The import tells you which items it could not take 
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>Ctrl</kbd>+click | Open, and keep the launcher there |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | Open as administrator |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>9</kbd>, wheel over the tabs | Change the page |
+| Drag an edge of the window | Resize it; every icon stays in its place, and what no longer fits is a turn of the wheel away (<kbd>Shift</kbd>+wheel: sideways) |
+| Double-click an edge | Fit the window to all icons |
+| <kbd>Ctrl</kbd>+wheel | Larger or smaller icons |
 | Drag an icon | Move it, also to another page |
 | Drop a file on a program | Open the file with it, or add it there |
 | <kbd>Alt</kbd>+<kbd>Enter</kbd>, <kbd>Delete</kbd> | Properties, remove |
@@ -115,10 +118,12 @@ hide_delay_ms = 300
 [layout]
 columns = 8
 rows = 5
-cell_size = 76.0             # this and name_size grow with Windows' "Text size"
+# width = 640.0              # set by dragging the window's edges; then these count,
+# height = 400.0             # not columns and rows
 icon_size = 40.0
+gap = 4.0                    # between one icon with its name and the next
 show_names = true
-name_size = 12.0
+name_size = 12.0             # grows with Windows' "Text size"
 transparency = 10            # of the background, in percent, up to 90
 font = ""                    # empty: the font of Windows
 

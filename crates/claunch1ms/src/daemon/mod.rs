@@ -18,7 +18,7 @@ use claunch1ms_ui::launcher::{Act, Icons, Launcher};
 use claunch1ms_win::input::{self, Event, Wanted};
 use claunch1ms_win::link::{self, News};
 use claunch1ms_win::main_window::{self, Notice, Request, Window};
-use claunch1ms_win::popup::{self, Anchor, Popup};
+use claunch1ms_win::popup::{self, Anchor, Monitor, Popup};
 use claunch1ms_win::process::FolderWatch;
 use claunch1ms_win::tray::{self, Tray};
 use claunch1ms_win::{Signal, clipboard, drop, icons, journal, process, text_size, window};
@@ -35,6 +35,7 @@ const TOAST: usize = 1;
 const RESUME: usize = 2;
 const TRIM: usize = 3;
 const RETRY: usize = 4;
+const ZOOM: usize = 5;
 
 pub fn run(show: bool) {
     let dir = files::dir();
@@ -116,6 +117,8 @@ struct App {
     paused: bool,
     /// What was wrong with the config, as last told.
     damage: String,
+    /// The window or the icons were given another size, not written yet.
+    sized: bool,
 }
 
 impl App {
@@ -157,6 +160,7 @@ impl App {
             released: false,
             paused: false,
             damage: String::new(),
+            sized: false,
             config,
         };
         app.apply();
@@ -210,6 +214,7 @@ impl App {
                 }
             }
             Notice::Timer(RETRY) => self.listen(),
+            Notice::Timer(ZOOM) => self.keep_size(),
             Notice::Timer(_) => {}
             Notice::Files => self.on_files(),
             Notice::Icons => self.on_icons(),
@@ -220,6 +225,8 @@ impl App {
                 }
             }
             Notice::PointerLeft => self.expect_leaving(window),
+            Notice::Resized => self.on_resized(),
+            Notice::EdgeDoubleClicked => self.fit_window(),
             Notice::Close => self.hide(window),
             Notice::Dragged(at) => self.on_dragged(window, at),
             Notice::Dropped(at, found) => self.on_dropped(window, at, found),
@@ -285,6 +292,10 @@ impl App {
         self.t = claunch1ms_ui::language(&self.config).texts();
         self.launcher.dress(&self.config, self.t);
         self.listen();
+        if let Some(popup) = self.popup.filter(|popup| popup.is_visible()) {
+            popup.resize(self.launcher.size());
+            self.measure(popup.monitor());
+        }
         if self.icons.size() != 0 {
             self.load_icons();
         }
@@ -313,8 +324,14 @@ impl App {
 
     fn on_files(&mut self) {
         match self.store.open() {
-            Opened::Read(config) => {
+            Opened::Read(mut config) => {
                 self.damage.clear();
+                if self.sized {
+                    // The file does not know yet what the wheel just did, and
+                    // is read meanwhile: fetching the icons stirs its folder.
+                    let (now, read) = (&self.config.layout, &mut config.layout);
+                    (read.width, read.height, read.icon_size) = (now.width, now.height, now.icon_size);
+                }
                 if config != self.config {
                     self.config = config;
                     self.apply();
@@ -344,6 +361,17 @@ impl App {
     }
 
     fn write(&mut self, change: impl FnOnce(&mut Config)) -> bool {
+        // Whatever else is written first, a size not written yet goes along.
+        let layout = &self.config.layout;
+        let sizes = (layout.width, layout.height, layout.icon_size);
+        let sized = std::mem::take(&mut self.sized);
+        let change = |config: &mut Config| {
+            if sized {
+                let layout = &mut config.layout;
+                (layout.width, layout.height, layout.icon_size) = sizes;
+            }
+            change(config);
+        };
         match self.store.edit(change) {
             Ok(config) => {
                 self.config = config;
@@ -399,11 +427,77 @@ impl App {
         self.popup.is_some_and(|popup| popup.is_visible())
     }
 
+    /// See how much fits into the window on this screen. `true` if the icons
+    /// are wanted in another size there.
+    fn measure(&mut self, screen: Monitor) -> bool {
+        let (size, room) = (self.launcher.size(), screen.room());
+        self.view.grid = self.launcher.grid((size.0.min(room.0), size.1.min(room.1)));
+        self.icons.set_size((self.config.layout.icon_size * screen.scale).round() as u32)
+    }
+
+    /// The user gave the window another size: that is how large it is from
+    /// now on. The items stay in their cells, on screen or not.
+    fn on_resized(&mut self) {
+        let Some(popup) = self.popup.filter(|popup| popup.is_visible()) else { return };
+        let (now, was, screen) = (popup.size(), self.launcher.size(), popup.monitor());
+        let room = screen.room();
+        // Only the side that was dragged: the other goes on following the
+        // cells. A click on an edge drags none.
+        let dragged = |now: f32, was: f32, room: f32| ((now - was.min(room)) * screen.scale).abs() >= 1.0;
+        let layout = &mut self.config.layout;
+        if dragged(now.0, was.0, room.0) {
+            layout.width = Some(now.0);
+        }
+        if dragged(now.1, was.1, room.1) {
+            layout.height = Some(now.1);
+        }
+        self.keep_size();
+    }
+
+    /// Write down how large the window and the icons are.
+    fn keep_size(&mut self) {
+        self.sized = true;
+        self.launcher.dress(&self.config, self.t);
+        // For the settings, which tell the size in cells.
+        let (rows, columns) = self.launcher.grid(self.launcher.size());
+        self.write(|config| (config.layout.rows, config.layout.columns) = (rows as u16, columns as u16));
+    }
+
+    /// Larger or smaller icons, in a window that stays as it is.
+    fn zoom(&mut self, window: &Window, steps: i32) {
+        let Some(popup) = self.popup else { return };
+        let layout = &mut self.config.layout;
+        let icon = (layout.icon_size + steps as f32 * 4.0).clamp(16.0, 128.0);
+        if icon == layout.icon_size {
+            return;
+        }
+        // As large as it is on screen, which may be less than it asked for.
+        let size = popup.size();
+        (layout.icon_size, layout.width, layout.height) = (icon, Some(size.0), Some(size.1));
+        self.sized = true;
+        self.launcher.dress(&self.config, self.t);
+        self.view.grid = self.launcher.grid(size);
+        self.draw();
+        self.launcher.point();
+        // The icons are only drawn larger or smaller, until this is over.
+        window.after(ZOOM, Duration::from_millis(400));
+    }
+
+    /// As large as it takes to see every icon where it is.
+    fn fit_window(&mut self) {
+        self.write(|config| {
+            let most = |used: fn(&Page) -> u16| config.pages.iter().map(used).max().unwrap_or(0);
+            let (rows, columns) = (most(Page::used_rows), most(Page::used_columns));
+            let layout = &mut config.layout;
+            (layout.rows, layout.columns) = (rows, columns);
+            (layout.width, layout.height) = (None, None);
+        });
+    }
+
     /// Have it ready for the screen at this point.
     fn prepare(&mut self, x: i32, y: i32) {
-        let screen = popup::monitor_at(x, y);
-        self.launcher.fit(screen.room(), text_size::scale());
-        if self.icons.set_size((self.config.layout.icon_size * screen.scale).round() as u32) {
+        self.launcher.set_text_scale(text_size::scale());
+        if self.measure(popup::monitor_at(x, y)) {
             self.load_icons();
         }
         self.view.rest();
@@ -573,13 +667,18 @@ impl App {
         window.after(TOAST, Duration::from_secs(8));
     }
 
+    /// The columns on screen, for new items to come into sight.
+    fn columns(&self) -> u16 {
+        (self.view.first.1 + self.view.grid.1).clamp(1, u16::MAX.into()) as u16
+    }
+
     /// Put new items on the page, from this cell on.
     fn add(&mut self, window: &Window, (row, col): (i32, i32), found: Vec<Item>) {
         let Some(first) = found.first().map(|item| item.name.clone()) else { return };
         let (count, page) = (found.len(), self.view.page);
         let (row, col) = (row.clamp(0, u16::MAX.into()) as u16, col.clamp(0, u16::MAX.into()) as u16);
+        let columns = self.columns();
         self.change(|config| {
-            let columns = config.layout.columns;
             if let Some(page) = config.pages.get_mut(page) {
                 for item in found {
                     page.place(Item { row, col, ..item }, columns);
@@ -680,8 +779,8 @@ impl App {
                 // Another page may have come up under it meanwhile.
                 let onto = self.view.page;
                 let (row, col) = (row.max(0) as u16, col.max(0) as u16);
+                let columns = self.columns();
                 self.change(|config| {
-                    let columns = config.layout.columns;
                     let Some((page, index)) = config.find(page, &item) else { return };
                     if page == onto {
                         config.pages[page].move_item(index, row, col);
@@ -691,15 +790,21 @@ impl App {
                     }
                 });
             }
-            Act::Wheel { by, over_head } => {
-                let steps = self.view.wheel(by);
-                if steps == 0 {
-                } else if over_head || !self.view.can_scroll(&self.config) {
-                    self.turn_page(-steps);
-                } else {
-                    self.view.scroll_by(&self.config, -steps);
-                    self.launcher.scroll(self.view.top);
+            Act::Wheel { down, across, over_head, control } => {
+                let (mut down, mut across) = self.view.wheel(down, across);
+                let more = self.view.can_scroll(&self.config);
+                if control {
+                    return self.zoom(window, down);
                 }
+                if over_head || !(more.0 || more.1) {
+                    return self.turn_page(-down);
+                }
+                if !more.0 && across == 0 {
+                    (down, across) = (0, down);
+                }
+                self.view.scroll_by(&self.config, (-down, -across));
+                self.launcher.scroll(self.view.first);
+                self.launcher.point();
             }
             Act::Key { text, control, alt, shift } => self.on_key(window, &text, control, alt, shift),
             Act::Page(page) => self.go_to_page(page),
@@ -743,6 +848,7 @@ impl App {
             Undo,
             Page,
             Pages,
+            Fit,
             Settings,
         }
         let Some(popup) = self.popup else { return };
@@ -784,6 +890,7 @@ impl App {
             menu.push(Plain(Choice::Page, t.new_page.into()));
             menu.push(Plain(Choice::Pages, t.edit_pages.into()));
             menu.push(Line);
+            menu.push(Plain(Choice::Fit, t.fit_window.into()));
             menu.push(Plain(Choice::Settings, t.settings.into()));
         }
         let Some(choice) = popup.menu(&menu) else { return };
@@ -794,15 +901,17 @@ impl App {
             (Choice::Copy, Some(item), _) => {
                 clipboard::set_text(&item.target);
             }
-            (Choice::Move(to), Some(item), Some((from, _))) => self.change(|config| {
-                let columns = config.layout.columns;
-                if let Some((page, index)) = config.find(from, &item)
-                    && to < config.pages.len()
-                {
-                    let item = config.pages[page].items.remove(index);
-                    config.pages[to].place(Item { row: 0, col: 0, ..item }, columns);
-                }
-            }),
+            (Choice::Move(to), Some(item), Some((from, _))) => {
+                let columns = self.columns();
+                self.change(|config| {
+                    if let Some((page, index)) = config.find(from, &item)
+                        && to < config.pages.len()
+                    {
+                        let item = config.pages[page].items.remove(index);
+                        config.pages[to].place(Item { row: 0, col: 0, ..item }, columns);
+                    }
+                });
+            }
             (Choice::Edit, Some(item), Some((page, _))) => self.edit(page, item.row, item.col),
             (Choice::Remove, _, Some(place)) => self.remove(window, place),
             (Choice::New, ..) => self.edit(self.view.page, cell.0.max(0) as u16, cell.1.max(0) as u16),
@@ -812,6 +921,7 @@ impl App {
             (Choice::Undo, ..) => self.take_back(),
             (Choice::Page, ..) => self.new_page(),
             (Choice::Pages, ..) => self.spawn(&["--settings", "pages"]),
+            (Choice::Fit, ..) => self.fit_window(),
             (Choice::Settings, ..) => self.spawn(&["--settings"]),
             _ => {}
         }
@@ -899,8 +1009,8 @@ impl App {
                 let to = self.view.next(&self.config, hot, key);
                 if let Some(cell) = to {
                     self.launcher.light(Some(cell));
-                    self.view.reveal(&self.config, cell.0);
-                    self.launcher.scroll(self.view.top);
+                    self.view.reveal(&self.config, cell);
+                    self.launcher.scroll(self.view.first);
                 }
             }
             '1'..='9' if control => self.go_to_page(key as usize - '1' as usize),
@@ -939,6 +1049,6 @@ impl App {
             &self.view.query,
             self.pinned,
         );
-        self.launcher.show_cells(cells, self.view.top, self.view.total_rows(&self.config));
+        self.launcher.show_cells(cells, self.view.first, self.view.total(&self.config));
     }
 }

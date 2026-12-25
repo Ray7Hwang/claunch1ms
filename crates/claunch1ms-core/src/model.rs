@@ -3,13 +3,17 @@
 //! Plain data, kept as TOML by [`crate::store`]. A key that is missing takes
 //! its default, so that a config can be a few lines written by hand.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::Language;
 
 pub const MAX_PAGES: usize = 100;
-/// The grid may be this large either way.
+/// The grid may be set to this many cells either way.
 pub const MAX_SIDE: u16 = 30;
+/// The smallest the window can be, in units of 1/96 inch.
+pub const MIN_WINDOW: (f32, f32) = (200.0, 110.0);
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -23,7 +27,7 @@ pub struct Config {
 
 impl Config {
     /// Repair what a hand-edited or imported file may get wrong: no pages,
-    /// two items in one cell, columns outside the grid.
+    /// two items in one cell, sizes out of bounds.
     pub fn normalize(&mut self) {
         let layout = &mut self.layout;
         layout.columns = layout.columns.clamp(3, MAX_SIDE);
@@ -32,9 +36,14 @@ impl Config {
             if value.is_finite() { value.clamp(low, high) } else { default }
         };
         layout.icon_size = within(layout.icon_size, 16.0, 128.0, 32.0);
-        layout.cell_size = within(layout.cell_size, layout.icon_size + 8.0, 200.0, 72.0);
+        layout.gap = within(layout.gap, 0.0, 60.0, 4.0);
         layout.name_size = within(layout.name_size, 8.0, 24.0, 12.0);
         layout.transparency = layout.transparency.min(90);
+        let side = |side: Option<f32>, least: f32| {
+            side.filter(|side| side.is_finite()).map(|side| side.clamp(least, 10_000.0))
+        };
+        layout.width = side(layout.width, MIN_WINDOW.0);
+        layout.height = side(layout.height, MIN_WINDOW.1);
         if self.pages.is_empty() {
             self.pages.push(Page::default());
         }
@@ -104,11 +113,19 @@ impl Default for General {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Layout {
+    /// The window is as large as it takes for so many cells, unless it was
+    /// given a size of its own. Never do they move an item: what does not
+    /// fit is out of sight, where it was put.
     pub columns: u16,
-    /// The rows on screen; more are reached with the wheel.
     pub rows: u16,
-    pub cell_size: f32,
+    /// The size the user gave the window by dragging its edges.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<f32>,
     pub icon_size: f32,
+    /// Between one icon with its name and the next.
+    pub gap: f32,
     pub show_names: bool,
     pub name_size: f32,
     /// How much of what is behind shows through the background, in percent.
@@ -123,8 +140,10 @@ impl Default for Layout {
         Layout {
             columns: 8,
             rows: 5,
-            cell_size: 76.0,
+            width: None,
+            height: None,
             icon_size: 40.0,
+            gap: 4.0,
             show_names: true,
             name_size: 12.0,
             transparency: 10,
@@ -197,10 +216,16 @@ impl Page {
         self.items.iter().map(|item| item.row.saturating_add(1)).max().unwrap_or(0)
     }
 
-    /// The first empty cell from this one on, in reading order.
+    /// The last column that holds an item, plus one.
+    pub fn used_columns(&self) -> u16 {
+        self.items.iter().map(|item| item.col.saturating_add(1)).max().unwrap_or(0)
+    }
+
+    /// The first empty cell from this one on, in reading order. A cell beyond
+    /// the `columns` is as good as any other.
     pub fn free_cell(&self, row: u16, col: u16, columns: u16) -> (u16, u16) {
-        let columns = columns.max(1);
-        let (mut row, mut col) = (row, col.min(columns - 1));
+        let columns = columns.max(col.saturating_add(1));
+        let (mut row, mut col) = (row, col);
         while self.item_at(row, col).is_some() && row < u16::MAX {
             col += 1;
             if col == columns {
@@ -228,16 +253,20 @@ impl Page {
         (self.items[index].row, self.items[index].col) = (row, col);
     }
 
-    /// Give every item a cell of its own within `columns`, in reading order.
-    /// Items that already have one stay where they are.
+    /// Give every item a cell of its own, in reading order. Items that
+    /// already have one stay where they are, also beyond the `columns`.
     pub fn normalize(&mut self, columns: u16) {
         self.items.sort_by_key(|item| (item.row, item.col));
-        let (inside, outside): (Vec<Item>, Vec<Item>) =
-            std::mem::take(&mut self.items).into_iter().partition(|item| item.col < columns);
-        for item in inside.into_iter().chain(outside) {
-            // From far down a free cell is not worth looking for.
-            let row = item.row.min(1000);
-            self.place(Item { row, ..item }, columns);
+        for item in &mut self.items {
+            // Nobody finds an item farther out than this.
+            (item.row, item.col) = (item.row.min(1000), item.col.min(1000));
+        }
+        let mut taken = HashSet::new();
+        let (alone, others): (Vec<Item>, Vec<Item>) =
+            std::mem::take(&mut self.items).into_iter().partition(|item| taken.insert((item.row, item.col)));
+        self.items = alone;
+        for item in others {
+            self.place(item, columns);
         }
         self.items.sort_by_key(|item| (item.row, item.col));
     }
@@ -417,11 +446,12 @@ mod tests {
     }
 
     #[test]
-    fn fewer_columns_lose_nothing_and_move_little() {
+    fn fewer_columns_move_nothing() {
         let mut page = Page::new("p");
         page.items = vec![item("a", 0, 0), item("b", 0, 0), item("c", 0, 5), item("d", 1, 0)];
         page.normalize(4);
-        assert_eq!(cells(&page), [("a", 0, 0), ("b", 0, 1), ("c", 0, 3), ("d", 1, 0)]);
+        assert_eq!(cells(&page), [("a", 0, 0), ("b", 0, 1), ("c", 0, 5), ("d", 1, 0)]);
+        assert_eq!((page.used_rows(), page.used_columns()), (2, 6));
     }
 
     #[test]

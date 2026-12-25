@@ -14,7 +14,7 @@ export struct Words {
     hotkey: string, hotkey-note: string, press-keys: string, none: string, desktop: string, desktop-note: string,
     corner: string, corner-note: string, corner-button: string, corner-button-note: string,
     off: string, top-left: string, top-right: string, bottom-left: string, bottom-right: string,
-    columns: string, rows: string, cell-size: string, icon-size: string, show-names: string, name-size: string, transparency: string,
+    columns: string, columns-note: string, rows: string, icon-size: string, icon-size-note: string, gap: string, show-names: string, name-size: string, transparency: string,
     font: string, font-note: string,
     page-name: string, move-up: string, move-down: string, delete: string, new-page: string,
     tagline: string, check-updates: string, open-page: string, website: string,
@@ -28,7 +28,7 @@ export struct Words {
 export enum Setting {
     language, theme, startup, hide-after-launch, hide-on-leave,
     desktop, corner, corner-button,
-    columns, rows, cell-size, icon-size, show-names, name-size, transparency,
+    columns, rows, icon-size, gap, show-names, name-size, transparency,
 }
 
 export struct Values {
@@ -44,8 +44,8 @@ export struct Values {
     corner-button: bool,
     columns: int,
     rows: int,
-    cell-size: int,
     icon-size: int,
+    gap: int,
     show-names: bool,
     name-size: int,
     /// In percent.
@@ -444,6 +444,7 @@ export component SettingsWindow inherits Window {
                 Group {
                     Row {
                         title: root.t.columns;
+                        note: root.t.columns-note;
                         Stepper { label: root.t.columns; value: root.v.columns; least: 3; most: 30; changed-to(n) => { root.set(Setting.columns, n); } }
                     }
                     Line { }
@@ -453,13 +454,14 @@ export component SettingsWindow inherits Window {
                     }
                     Line { }
                     Row {
-                        title: root.t.cell-size;
-                        Stepper { label: root.t.cell-size; value: root.v.cell-size; least: root.v.icon-size + 8; most: 200; by: 2; changed-to(n) => { root.set(Setting.cell-size, n); } }
+                        title: root.t.icon-size;
+                        note: root.t.icon-size-note;
+                        Stepper { label: root.t.icon-size; value: root.v.icon-size; least: 16; most: 128; by: 4; changed-to(n) => { root.set(Setting.icon-size, n); } }
                     }
                     Line { }
                     Row {
-                        title: root.t.icon-size;
-                        Stepper { label: root.t.icon-size; value: root.v.icon-size; least: 16; most: min(128, root.v.cell-size - 8); by: 4; changed-to(n) => { root.set(Setting.icon-size, n); } }
+                        title: root.t.gap;
+                        Stepper { label: root.t.gap; value: root.v.gap; least: 0; most: 60; by: 2; changed-to(n) => { root.set(Setting.gap, n); } }
                     }
                 }
                 Group {

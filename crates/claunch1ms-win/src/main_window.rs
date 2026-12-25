@@ -94,6 +94,10 @@ pub enum Notice {
     Deactivated,
     /// The pointer left the launcher.
     PointerLeft,
+    /// The user gave the launcher another size, by its edges.
+    Resized,
+    /// An edge of the launcher was double-clicked.
+    EdgeDoubleClicked,
     /// The launcher was asked to close (Alt+F4).
     Close,
     /// Something is dragged over the launcher, at this point of it; or no

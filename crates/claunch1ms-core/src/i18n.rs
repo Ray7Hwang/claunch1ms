@@ -115,6 +115,7 @@ texts! {
     paste: "Paste", "貼上", "粘贴";
     new_page: "New page", "新增頁面", "新建页面";
     page_number: "Page {}", "頁面 {}", "页面 {}";
+    fit_window: "Fit the window to the icons", "視窗配合所有圖示", "窗口适应全部图标";
     edit_pages: "Edit pages…", "編輯頁面…", "编辑页面…";
     move_to: "Move to page", "移到頁面", "移到页面";
     open_with: "Open with {}", "用 {} 開啟", "用 {} 打开";
@@ -206,9 +207,17 @@ texts! {
     bottom_right: "Bottom right", "右下", "右下";
 
     columns: "Columns", "欄數", "列数";
+    columns_note:
+        "You can also drag the edges of the window. Icons stay where you put them.",
+        "也可以直接拖曳視窗邊緣。圖示會留在原來的位置。",
+        "也可以直接拖动窗口边缘。图标会留在原来的位置。";
     rows: "Rows", "列數", "行数";
-    cell_size: "Cell size", "格子大小", "格子大小";
     icon_size: "Icon size", "圖示大小", "图标大小";
+    icon_size_note:
+        "Or turn the wheel over the launcher while holding Ctrl.",
+        "也可以在啟動器上按住 Ctrl 轉動滾輪。",
+        "也可以在启动器上按住 Ctrl 滚动滚轮。";
+    gap: "Spacing", "間距", "间距";
     show_names: "Names under the icons", "在圖示下方顯示名稱", "在图标下显示名称";
     transparency: "Transparency", "透明度", "透明度";
     name_size: "Text size", "文字大小", "文字大小";
