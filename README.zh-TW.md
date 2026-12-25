@@ -20,7 +20,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark-zh-TW.png">
-  <img src="docs/images/launcher-light-zh-TW.png" alt="啟動器：分頁的圖示方格" width="624">
+  <img src="docs/images/launcher-light-zh-TW.png" alt="啟動器：分頁的圖示方格" width="484">
 </picture>
 
 ## 為什麼用 claunch1ms
@@ -111,6 +111,7 @@ cargo build --release    # target/release/claunch1ms.exe
 
 [MIT](LICENSE)。介面使用 Slint，依照其
 [Royalty-free License 2.0](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md) 授權。
+程式用到的其他開源函式庫的授權條款，見每個版本附帶的 `THIRD-PARTY-LICENSES.txt`。
 
 claunch1ms 是獨立專案，與 CLaunch 及其作者沒有關聯，也沒有得到他們的認可。
 這裡提到 CLaunch，只是為了說明 claunch1ms 能匯入什麼。

@@ -1,0 +1,20 @@
+claunch1ms contains the work of others, under the licenses below, and also:
+
+- Slint (https://slint.dev), by SixtyFPS GmbH, under the Slint Royalty-free
+  Desktop, Mobile, and Web Applications License 2.0:
+  https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md
+- the Rust standard library, under the MIT or the Apache-2.0 license:
+  https://www.rust-lang.org/policies/licenses
+
+{{#each licenses}}
+================================================================================
+{{{name}}}
+
+Used by:
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+--------------------------------------------------------------------------------
+{{{text}}}
+
+{{/each}}

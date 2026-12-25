@@ -20,7 +20,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark-zh-CN.png">
-  <img src="docs/images/launcher-light-zh-CN.png" alt="启动器：分页的图标网格" width="624">
+  <img src="docs/images/launcher-light-zh-CN.png" alt="启动器：分页的图标网格" width="484">
 </picture>
 
 ## 为什么用 claunch1ms
@@ -111,6 +111,7 @@ cargo build --release    # target/release/claunch1ms.exe
 
 [MIT](LICENSE)。界面使用 Slint，依照其
 [Royalty-free License 2.0](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md) 授权。
+程序用到的其他开源库的许可证，见每个版本附带的 `THIRD-PARTY-LICENSES.txt`。
 
 claunch1ms 是独立项目，与 CLaunch 及其作者没有关联，也没有得到他们的认可。
 这里提到 CLaunch，只是为了说明 claunch1ms 能导入什么。

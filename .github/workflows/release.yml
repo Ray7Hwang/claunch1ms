@@ -25,15 +25,29 @@ jobs:
           test "v$version" = "$GITHUB_REF_NAME"
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked -p claunch1ms
+      - name: The licenses of what it is built from
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 0.9.3
+          SHA256: 9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02
+        run: |
+          name="cargo-about-$VERSION-x86_64-pc-windows-msvc"
+          mkdir about && cd about
+          gh release download "$VERSION" -R EmbarkStudios/cargo-about -p "$name.tar.gz"
+          echo "$SHA256 *$name.tar.gz" | sha256sum -c
+          tar xzf "$name.tar.gz"
+          cd ..
+          "about/$name/cargo-about.exe" generate --locked --fail about.hbs -o THIRD-PARTY-LICENSES.txt
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir dist
-          cp target/release/claunch1ms.exe LICENSE README.md dist/
+          cp target/release/claunch1ms.exe LICENSE THIRD-PARTY-LICENSES.txt README.md dist/
           cd dist
           zip="claunch1ms-$GITHUB_REF_NAME-x64.zip"
-          7z a "$zip" claunch1ms.exe LICENSE README.md
+          7z a "$zip" claunch1ms.exe LICENSE THIRD-PARTY-LICENSES.txt README.md
           sha256sum claunch1ms.exe "$zip" > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" claunch1ms.exe "$zip" SHA256SUMS.txt \
+          gh release create "$GITHUB_REF_NAME" claunch1ms.exe "$zip" \
+            THIRD-PARTY-LICENSES.txt SHA256SUMS.txt \
             --draft --title "claunch1ms $GITHUB_REF_NAME" --generate-notes

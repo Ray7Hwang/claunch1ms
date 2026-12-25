@@ -21,7 +21,7 @@ two of its name, and the launcher is out of the way again.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark.png">
-  <img src="docs/images/launcher-light.png" alt="The launcher: a grid of icons on pages" width="624">
+  <img src="docs/images/launcher-light.png" alt="The launcher: a grid of icons on pages" width="484">
 </picture>
 
 ## Why claunch1ms
@@ -170,6 +170,8 @@ cargo build --release    # target/release/claunch1ms.exe
 
 [MIT](LICENSE). The interface uses Slint under its
 [Royalty-free License 2.0](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md).
+The licenses of everything else in the program come with each release, in
+`THIRD-PARTY-LICENSES.txt`.
 
 claunch1ms is an independent project. It is not connected with CLaunch or its author,
 nor endorsed by them; CLaunch is named only to say what claunch1ms can take over.

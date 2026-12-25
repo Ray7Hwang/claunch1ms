@@ -1,0 +1,18 @@
+# What `cargo about` needs to write THIRD-PARTY-LICENSES.txt; see
+# .github/workflows/release.yml.
+targets = ["x86_64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# Of several licenses a crate offers, the first of these that fits is used.
+accepted = [
+    "LicenseRef-Slint-Royalty-free-2.0",
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
