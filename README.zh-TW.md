@@ -20,16 +20,17 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark-zh-TW.png">
-  <img src="docs/images/launcher-light-zh-TW.png" alt="啟動器：分頁的圖示方格" width="484">
+  <img src="docs/images/launcher-light-zh-TW.png" alt="啟動器：分頁的圖示方格" width="500">
 </picture>
 
 ## 為什麼用 claunch1ms
 
-- **按下就出現。** 從按鍵到視窗顯示約 8 毫秒（在一台 4K 螢幕的筆電上實測）。
+- **按下就出現。** 從按鍵到視窗顯示約 20 毫秒，大部分用來取毛玻璃後面的畫面。
 - **不會消失。** 萬一當掉或沒有回應，有一個很小的看護程式會重新啟動它。
 - **感覺不到它。** 沒有操作時測不出 CPU 用量，移動滑鼠時不到一個核心的 1%；連同看護程式占 10–16 MB 私有記憶體。設定視窗是獨立的
   程式，關掉就不占任何資源。
 - **不打擾、不蒐集。** 沒有帳號，沒有遙測，不會在背景更新。只有按下「檢查更新」時才會連線。
+  毛玻璃用到的螢幕畫面只在啟動器顯示時留在記憶體裡，從不儲存。
 - **只有一個檔案。** 不用安裝。用 Rust 撰寫，介面用 [Slint](https://slint.dev)，只靠 CPU 繪製。
 
 ## 開始使用

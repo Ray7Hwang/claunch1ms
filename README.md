@@ -21,20 +21,21 @@ two of its name, and the launcher is out of the way again.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark.png">
-  <img src="docs/images/launcher-light.png" alt="The launcher: a grid of icons on pages" width="484">
+  <img src="docs/images/launcher-light.png" alt="The launcher: a grid of icons on pages" width="500">
 </picture>
 
 ## Why claunch1ms
 
-- **It is there at once.** About 8 ms from the key to the window, measured on a
-  laptop with a 4K screen.
+- **It is there at once.** About 20 ms from the key to the window, most of them for
+  the picture behind its glass.
 - **It does not go away.** Should it ever crash or hang, a tiny guard starts it again.
 - **You do not notice it.** It uses no measurable CPU time while nothing happens, well
   under 1% of one core while the mouse moves, and 10 to 16 MB of private memory, guard
   included. The settings are a process of their own,
   gone when you close them.
 - **It keeps to itself.** No account, no telemetry, no updates behind your back. It
-  goes online only when you press *Check for updates*.
+  goes online only when you press *Check for updates*. What is behind the glass is copied
+  from the screen, kept in memory while the launcher is shown, and never saved.
 - **One file.** Nothing to install. Written in Rust, with an interface made in
   [Slint](https://slint.dev) and drawn by the CPU alone.
 

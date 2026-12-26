@@ -20,16 +20,17 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/launcher-dark-zh-CN.png">
-  <img src="docs/images/launcher-light-zh-CN.png" alt="启动器：分页的图标网格" width="484">
+  <img src="docs/images/launcher-light-zh-CN.png" alt="启动器：分页的图标网格" width="500">
 </picture>
 
 ## 为什么用 claunch1ms
 
-- **按下就出现。** 从按键到窗口显示约 8 毫秒（在一台 4K 屏幕的笔记本上实测）。
+- **按下就出现。** 从按键到窗口显示约 20 毫秒，大部分用来取毛玻璃后面的画面。
 - **不会消失。** 万一崩溃或卡死，有一个很小的守护进程会重新启动它。
 - **感觉不到它。** 没有操作时测不出 CPU 占用，移动鼠标时不到一个核心的 1%；连同守护进程占 10–16 MB 私有内存。设置窗口是单独的
   进程，关掉就不占任何资源。
 - **不打扰、不收集。** 没有账号，没有遥测，不会在后台更新。只有按下“检查更新”时才联网。
+  毛玻璃用到的屏幕画面只在启动器显示时留在内存里，从不保存。
 - **只有一个文件。** 不用安装。用 Rust 编写，界面用 [Slint](https://slint.dev)，只靠 CPU 绘制。
 
 ## 开始使用

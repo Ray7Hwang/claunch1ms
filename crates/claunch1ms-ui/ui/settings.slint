@@ -295,6 +295,13 @@ export component SettingsWindow inherits Window {
     // The window's own background is not drawn anew when the theme changes.
     Rectangle { background: Theme.back; }
 
+    // A click beside everything ends the typing.
+    away := FocusScope {
+        TouchArea {
+            clicked => { away.focus(); }
+        }
+    }
+
     HorizontalLayout {
         VerticalLayout {
             width: 180px * Theme.scale;

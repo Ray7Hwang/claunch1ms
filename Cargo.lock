@@ -695,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "claunch1ms"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "claunch1ms-core",
  "claunch1ms-ui",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "claunch1ms-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "pinyin",
  "serde",
@@ -715,7 +715,7 @@ dependencies = [
 
 [[package]]
 name = "claunch1ms-ui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "claunch1ms-core",
  "claunch1ms-win",
@@ -725,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "claunch1ms-win"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "claunch1ms-core",
  "windows",
