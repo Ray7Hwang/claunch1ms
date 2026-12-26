@@ -29,11 +29,11 @@ claunch1ms-ui = { path = "crates/claunch1ms-ui" }
 pinyin = { version = "0.11.0", default-features = false, features = ["plain", "heteronym"] }
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.1"
-windows = "0.62.2"
+windows = "0.101.0"
 # What `#[implement]` writes refers to it by name.
-windows-core = "0.62.2"
+windows-core = "0.101.0"
 # The compositor speaks in its vectors.
-windows-numerics = "0.3.1"
+windows-numerics = "0.101.0"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
