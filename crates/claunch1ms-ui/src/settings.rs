@@ -130,6 +130,8 @@ fn show(w: &SettingsWindow, config: &Config) {
         show_names: layout.show_names,
         name_size: layout.name_size.round() as i32,
         transparency: layout.transparency.into(),
+        glass: layout.glass,
+        motion: layout.motion,
         font: layout.font.as_str().into(),
     });
     let rows: Vec<PageRow> = config
@@ -310,6 +312,8 @@ fn set(w: &SettingsWindow, state: &Shared, setting: Setting, value: i32) {
             Setting::Gap => layout.gap = value as f32,
             Setting::ShowNames => layout.show_names = on,
             Setting::NameSize => layout.name_size = value as f32,
+            Setting::Glass => layout.glass = on,
+            Setting::Motion => layout.motion = on,
             Setting::Transparency => layout.transparency = value.clamp(0, 90) as u8,
         }
     });

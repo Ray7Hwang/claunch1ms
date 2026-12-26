@@ -3,6 +3,21 @@
 What changed for users, newest first. Versions follow
 [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Names are easier to read: a little bolder, pure white in the dark. The glass is never
+  too bright for them, or too dark in the light, whatever is behind. A long one ends with
+  a whole letter, no longer with "…".
+- The background is more transparent by default: 60%. A number in the settings can also be
+  typed in.
+- Glass: what is behind the launcher shows through, blurred. No setting of Windows has to
+  be changed for that.
+- Light follows the pointer and shows the grid; the icon under it grows. All icons grow to
+  the same size, inside their cell.
+- The search is a mere icon until it is clicked, or something is typed.
+- A little more room between the icons, and a lower head.
+- Appears faster: the names are drawn once and kept.
+
 ## 1.0.0
 
 The first public release.

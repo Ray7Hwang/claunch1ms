@@ -401,7 +401,7 @@ export component Scroll inherits Rectangle {
     }
 }
 
-/// A number to step up and down.
+/// A number to step up and down, or to type in.
 export component Stepper inherits Rectangle {
     in property <int> value;
     in property <int> least;
@@ -411,8 +411,23 @@ export component Stepper inherits Rectangle {
     in property <string> label;
     callback changed-to(value: int);
     function step(by: int) {
+        root.take-over();
         root.changed-to(clamp(root.value + by, root.least, root.most));
     }
+    /// What was typed counts, as far as it is a number.
+    function take-over() {
+        if (input.typing && input.text.is-float()) {
+            input.typing = false;
+            root.changed-to(clamp(round(input.text.to-float()), root.least, root.most));
+        }
+        root.write();
+    }
+    function write() {
+        input.typing = false;
+        input.text = input.has-focus ? root.value : root.value + root.unit;
+    }
+    changed value => { root.write(); }
+    init => { root.write(); }
     width: 116px * Theme.scale;
     height: Theme.control;
     border-radius: Theme.round;
@@ -440,10 +455,60 @@ export component Stepper inherits Rectangle {
             enabled: root.value > root.least;
             clicked => { root.step(-root.by); }
         }
-        Label {
-            text: root.value + root.unit;
-            horizontal-alignment: center;
+        Rectangle {
             horizontal-stretch: 1;
+            border-radius: Theme.round-small;
+            background: input.has-focus ? Theme.field : transparent;
+            border-width: input.has-focus ? 1px : 0px;
+            border-color: Theme.accent;
+            input := TextInput {
+                property <bool> typing;
+                width: 100%;
+                height: 100%;
+                input-type: InputType.number;
+                single-line: true;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Theme.ink;
+                font-size: Theme.body;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                text-cursor-width: 1.5px;
+                accessible-role: none;
+                edited => { self.typing = true; }
+                accepted => {
+                    root.take-over();
+                    self.select-all();
+                }
+                key-pressed(e) => {
+                    if (e.text == Key.Escape && self.typing) {
+                        root.write();
+                        self.select-all();
+                        return accept;
+                    }
+                    if (e.text == Key.UpArrow || e.text == Key.DownArrow) {
+                        root.step(e.text == Key.UpArrow ? root.by : -root.by);
+                        return accept;
+                    }
+                    return reject;
+                }
+                changed has-focus => {
+                    root.take-over();
+                    if (self.has-focus) {
+                        self.select-all();
+                    }
+                }
+            }
+            // The first click takes all of it, to be typed over.
+            TouchArea {
+                enabled: !input.has-focus;
+                mouse-cursor: MouseCursor.text;
+                clicked => { input.focus(); }
+                scroll-event(e) => {
+                    root.step(e.delta-y > 0 ? root.by : -root.by);
+                    return accept;
+                }
+            }
         }
         IconButton {
             icon: Icons.plus;

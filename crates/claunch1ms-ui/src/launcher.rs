@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use claunch1ms_core::i18n::Texts;
 use claunch1ms_core::model::{Config, Item, MIN_WINDOW};
+use claunch1ms_win::glass::{self, Lattice, Look};
 use claunch1ms_win::icons;
 use claunch1ms_win::main_window::{self, Notice};
 use claunch1ms_win::popup::Popup;
@@ -18,9 +19,14 @@ use slint::winit_030::winit::dpi::PhysicalPosition;
 use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
 use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slint::winit_030::{WinitWindowAccessor, winit};
-use slint::{ComponentHandle, Image, Model, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
-use crate::{Cell, LauncherTexts, LauncherWindow, Theme, appearance, font, language};
+use crate::labels::{Labels, Style};
+use crate::zoom::Stage;
+use crate::{Cell, LauncherTexts, LauncherWindow, Step, Theme, appearance, font, language};
+
+/// So many icons are kept grown, for the pointer to come back to.
+const GROWN: usize = 8;
 
 /// Something done to the launcher. Cells are given as row and column of the
 /// page, or of the results of a search.
@@ -60,6 +66,8 @@ pub enum Act {
     },
     Page(usize),
     PageMenu(usize),
+    /// The magnifier was clicked.
+    Search,
     Pin,
     Settings,
     Undo,
@@ -135,7 +143,17 @@ impl Icons {
                     self.missing.insert(file);
                 }
             }
+            // Only read when the pointer comes to it.
+            let larger = self.larger(item);
+            if !larger.exists() {
+                self.missing.insert(larger);
+            }
         }
+    }
+
+    /// The file with the larger one, for the pointer.
+    pub fn larger(&self, item: &Item) -> PathBuf {
+        icons::file(&self.folder, item, icons::larger(self.size))
     }
 
     /// The files of those there are none of yet.
@@ -155,9 +173,66 @@ impl Icons {
     }
 }
 
+/// The icons that grow under the pointer.
+#[derive(Default)]
+struct Zoom {
+    /// Whether they do.
+    on: std::cell::Cell<bool>,
+    /// The file of the larger icon of each cell.
+    files: RefCell<Vec<PathBuf>>,
+    /// The cells whose steps are there, the oldest first.
+    ready: RefCell<VecDeque<usize>>,
+}
+
+impl Zoom {
+    /// Have the icon in this cell ready to grow.
+    fn prepare(&self, window: &LauncherWindow, cells: &VecModel<Cell>, (row, col): (i32, i32)) {
+        let at = || cells.iter().enumerate().find(|(_, cell)| (cell.row, cell.col) == (row, col));
+        let Some((index, mut cell)) = self.on.get().then(at).flatten() else { return };
+        if cell.steps.row_count() > 0 {
+            return;
+        }
+        let Some(large) = self.files.borrow().get(index).and_then(|file| icons::read(file)) else { return };
+        let scale = window.window().scale_factor();
+        let stage = Stage {
+            cell: window.get_cell() * scale,
+            icon: window.get_icon_size() * scale,
+            icon_y: window.get_above() * scale,
+            name: window.get_name_line() * scale,
+            scale,
+        };
+        let (steps, drop) = stage.grow(&large);
+        let steps: Vec<Step> = steps
+            .into_iter()
+            .map(|step| Step {
+                x: step.x as f32 / scale,
+                y: step.y as f32 / scale,
+                width: step.picture.width as f32 / scale,
+                height: step.picture.height as f32 / scale,
+                icon: crate::image(&step.picture),
+            })
+            .collect();
+        cell.steps = ModelRc::new(VecModel::from(steps));
+        cell.drop = drop / scale;
+        cells.set_row_data(index, cell);
+        let mut ready = self.ready.borrow_mut();
+        ready.push_back(index);
+        if ready.len() > GROWN
+            && let Some(old) = ready.pop_front()
+            && let Some(cell) = cells.row_data(old)
+        {
+            cells.set_row_data(old, Cell { steps: ModelRc::default(), ..cell });
+        }
+    }
+}
+
 pub struct Launcher {
     window: LauncherWindow,
     cells: Rc<VecModel<Cell>>,
+    zoom: Rc<Zoom>,
+    labels: Labels,
+    /// Of the screen it is on, or will be on next.
+    scale: std::cell::Cell<f32>,
     acts: Rc<RefCell<VecDeque<Act>>>,
     popup: Rc<std::cell::Cell<Option<Popup>>>,
 }
@@ -179,7 +254,15 @@ impl Launcher {
             })
             .select()?;
         let window = LauncherWindow::new()?;
-        let launcher = Launcher { window, cells: Rc::default(), acts: Rc::default(), popup: Rc::default() };
+        let launcher = Launcher {
+            window,
+            cells: Rc::default(),
+            zoom: Rc::default(),
+            labels: Labels::default(),
+            scale: std::cell::Cell::new(1.0),
+            acts: Rc::default(),
+            popup: Rc::default(),
+        };
         launcher.window.set_cells(launcher.cells.clone().into());
         launcher.connect();
         launcher.window.show()?;
@@ -216,6 +299,7 @@ impl Launcher {
         on!(on_key(text, control, alt, shift) => Act::Key { text: text.into(), control, alt, shift });
         on!(on_page_picked(page) => Act::Page(page as usize));
         on!(on_page_menu(page) => Act::PageMenu(page as usize));
+        on!(on_search_clicked() => Act::Search);
         on!(on_pin_clicked() => Act::Pin);
         on!(on_settings_clicked() => Act::Settings);
         on!(on_undo_clicked() => Act::Undo);
@@ -230,9 +314,10 @@ impl Launcher {
             send(Act::Lift { row, col });
             true
         });
-        let (weak, cells) = (w.as_weak(), self.cells.clone());
+        let (weak, cells, zoom) = (w.as_weak(), self.cells.clone(), self.zoom.clone());
         w.on_hovered(move |row, col| {
             let Some(window) = weak.upgrade() else { return };
+            zoom.prepare(&window, &cells, (row, col));
             let cell = at(&cells, row, col).unwrap_or_default();
             window.set_tip_name(cell.name);
         });
@@ -256,7 +341,7 @@ impl Launcher {
     pub fn dress(&self, config: &Config, t: &Texts) {
         let (w, layout) = (&self.window, &config.layout);
         w.set_t(LauncherTexts {
-            search: t.type_to_search.into(),
+            search: t.search.into(),
             empty: t.empty_page.into(),
             nothing: t.nothing_found.into(),
             pin: t.pin.into(),
@@ -275,11 +360,47 @@ impl Launcher {
         let own = layout.font.trim();
         w.set_font(if own.is_empty() { font(language(config)) } else { own }.into());
         w.set_appearance(appearance(config));
+        self.zoom.on.set(layout.motion);
+        if w.get_glass() {
+            glass::dress(self.look(config));
+            self.lay_out();
+        }
+    }
+
+    fn look(&self, config: &Config) -> Look {
+        Look {
+            dark: self.window.get_is_dark(),
+            solid: 1.0 - f32::from(config.layout.transparency) / 100.0,
+            glass: config.layout.glass,
+            light: config.layout.motion,
+        }
+    }
+
+    /// Leave what lies behind the icons to Windows' compositor. An error if
+    /// it cannot: the launcher goes on drawing its background itself.
+    pub fn start_glass(&self, popup: &Popup, config: &Config) -> Result<(), String> {
+        glass::start(popup, self.look(config)).map_err(|e| e.message())?;
+        self.window.set_glass(true);
+        self.lay_out();
+        self.window.on_darkened(|| main_window::send(Notice::Redress));
+        Ok(())
+    }
+
+    /// Tell the light where the cells are.
+    fn lay_out(&self) {
+        let w = &self.window;
+        glass::lay_out(Lattice { x: w.get_edge(), y: w.get_head(), cell: w.get_cell(), edge: w.get_edge() });
     }
 
     /// The size text is to have, as Windows' "Text size" says.
     pub fn set_text_scale(&self, scale: f32) {
         self.window.global::<Theme>().set_scale(scale);
+        self.lay_out();
+    }
+
+    /// The scale of the screen it is to be shown on.
+    pub fn set_scale(&self, scale: f32) {
+        self.scale.set(scale);
     }
 
     /// How large it is to be, in units of 1/96 inch.
@@ -299,13 +420,42 @@ impl Launcher {
         )
     }
 
-    /// `total` is how many rows and columns there are, `first` the ones to
-    /// begin with.
-    pub fn show_cells(&self, cells: Vec<Cell>, first: (i32, i32), total: (i32, i32)) {
+    /// The cells, each with the file of its larger icon. `total` is how many
+    /// rows and columns there are, `first` the ones to begin with.
+    pub fn show_cells(&self, cells: Vec<(Cell, PathBuf)>, first: (i32, i32), total: (i32, i32)) {
+        let (mut cells, files): (Vec<Cell>, Vec<PathBuf>) = cells.into_iter().unzip();
+        self.label(&mut cells);
+        self.zoom.ready.borrow_mut().clear();
+        self.zoom.files.replace(files);
         self.cells.set_vec(cells);
         self.window.set_total_rows(total.0);
         self.window.set_total_columns(total.1);
         self.scroll(first);
+        if let Some(hot) = self.hot() {
+            self.zoom.prepare(&self.window, &self.cells, hot);
+        }
+    }
+
+    fn label(&self, cells: &mut [Cell]) {
+        let w = &self.window;
+        if !w.get_names() {
+            return;
+        }
+        let names: Vec<slint::SharedString> = cells.iter().map(|cell| cell.name.clone()).collect();
+        let style = Style {
+            scale: self.scale.get(),
+            cell: w.get_cell(),
+            line: w.get_name_line(),
+            free: w.get_name_free(),
+            size: w.get_name_height(),
+            font: w.get_font(),
+            dark: w.get_is_dark(),
+        };
+        if let Ok(labels) = self.labels.get(&names, style) {
+            for (cell, label) in cells.iter_mut().zip(labels) {
+                cell.label = label;
+            }
+        }
     }
 
     pub fn scroll(&self, (top, left): (i32, i32)) {
@@ -313,11 +463,12 @@ impl Launcher {
         self.window.set_left(left);
     }
 
-    pub fn show_head(&self, pages: &[String], page: usize, query: &str, pinned: bool) {
+    pub fn show_head(&self, pages: &[String], page: usize, query: Option<&str>, pinned: bool) {
         let pages: Vec<slint::SharedString> = pages.iter().map(Into::into).collect();
         self.window.set_pages(Rc::new(VecModel::from(pages)).into());
         self.window.set_page(page as i32);
-        self.window.set_query(query.into());
+        self.window.set_searching(query.is_some());
+        self.window.set_query(query.unwrap_or_default().into());
         self.window.set_pinned(pinned);
     }
 
@@ -337,6 +488,7 @@ impl Launcher {
         self.window.set_hot_row(row);
         self.window.set_hot_col(col);
         self.window.set_tip_name("".into());
+        self.zoom.prepare(&self.window, &self.cells, (row, col));
     }
 
     /// Light the cell under the pointer: the wheel moved the cells, not it.

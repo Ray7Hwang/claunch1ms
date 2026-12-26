@@ -15,6 +15,7 @@ export struct Words {
     corner: string, corner-note: string, corner-button: string, corner-button-note: string,
     off: string, top-left: string, top-right: string, bottom-left: string, bottom-right: string,
     columns: string, columns-note: string, rows: string, icon-size: string, icon-size-note: string, gap: string, show-names: string, name-size: string, transparency: string,
+    glass: string, glass-note: string, motion: string, motion-note: string,
     font: string, font-note: string,
     page-name: string, move-up: string, move-down: string, delete: string, new-page: string,
     tagline: string, check-updates: string, open-page: string, website: string,
@@ -28,7 +29,7 @@ export struct Words {
 export enum Setting {
     language, theme, startup, hide-after-launch, hide-on-leave,
     desktop, corner, corner-button,
-    columns, rows, icon-size, gap, show-names, name-size, transparency,
+    columns, rows, icon-size, gap, show-names, name-size, transparency, glass, motion,
 }
 
 export struct Values {
@@ -50,6 +51,8 @@ export struct Values {
     name-size: int,
     /// In percent.
     transparency: int,
+    glass: bool,
+    motion: bool,
     font: string,
 }
 
@@ -476,8 +479,20 @@ export component SettingsWindow inherits Window {
                     }
                     Line { }
                     Row {
+                        title: root.t.glass;
+                        note: root.t.glass-note;
+                        Switch { label: root.t.glass; on: root.v.glass; toggled(on) => { root.set(Setting.glass, on ? 1 : 0); } }
+                    }
+                    Line { }
+                    Row {
+                        title: root.t.motion;
+                        note: root.t.motion-note;
+                        Switch { label: root.t.motion; on: root.v.motion; toggled(on) => { root.set(Setting.motion, on ? 1 : 0); } }
+                    }
+                    Line { }
+                    Row {
                         title: root.t.transparency;
-                        Stepper { label: root.t.transparency; value: root.v.transparency; unit: "%"; least: 0; most: 90; by: 5; changed-to(n) => { root.set(Setting.transparency, n); } }
+                        Stepper { label: root.t.transparency; value: root.v.transparency; unit: "%"; least: 0; most: 90; changed-to(n) => { root.set(Setting.transparency, n); } }
                     }
                     Line { }
                     Row {

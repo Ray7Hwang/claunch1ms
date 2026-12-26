@@ -218,6 +218,10 @@ impl App {
             Notice::Timer(_) => {}
             Notice::Files => self.on_files(),
             Notice::Icons => self.on_icons(),
+            Notice::Redress => {
+                self.launcher.dress(&self.config, self.t);
+                self.draw();
+            }
             Notice::Deactivated => {
                 // It may have the keyboard again, after a menu.
                 if !self.pinned && self.popup.is_some_and(|popup| !popup.is_in_front()) {
@@ -242,6 +246,9 @@ impl App {
             window::without_raw_input();
             if let Err(e) = drop::accept(&popup) {
                 journal::note(&format!("nothing can be dropped: {}", e.message()));
+            }
+            if let Err(e) = self.launcher.start_glass(&popup, &self.config) {
+                journal::note(&format!("no glass: {e}"));
             }
             // Drawn once unseen, it has all it needs when first called.
             let (x, y) = popup::pointer();
@@ -430,6 +437,7 @@ impl App {
     /// See how much fits into the window on this screen. `true` if the icons
     /// are wanted in another size there.
     fn measure(&mut self, screen: Monitor) -> bool {
+        self.launcher.set_scale(screen.scale);
         let (size, room) = (self.launcher.size(), screen.room());
         self.view.grid = self.launcher.grid((size.0.min(room.0), size.1.min(room.1)));
         self.icons.set_size((self.config.layout.icon_size * screen.scale).round() as u32)
@@ -531,6 +539,10 @@ impl App {
         let Some(popup) = self.popup.filter(|popup| popup.is_visible()) else { return };
         popup.hide();
         self.launcher.show_toast("", false);
+        // The blinking is not to go on unseen.
+        if self.view.searching {
+            self.end_search();
+        }
         window.cancel(LEAVE);
     }
 
@@ -717,8 +729,8 @@ impl App {
 
     fn on_dragged(&mut self, window: &Window, at: Option<(i32, i32)>) {
         window.cancel(LEAVE);
-        if at.is_some() && !self.view.query.is_empty() {
-            self.search(String::new());
+        if at.is_some() && self.view.searching {
+            self.end_search();
         }
         self.launcher.drag(at);
         if at.is_none() {
@@ -809,6 +821,12 @@ impl App {
             Act::Key { text, control, alt, shift } => self.on_key(window, &text, control, alt, shift),
             Act::Page(page) => self.go_to_page(page),
             Act::PageMenu(page) => self.page_menu(page),
+            Act::Search if self.view.searching => self.end_search(),
+            Act::Search => {
+                // Who is about to type may leave with the pointer.
+                self.by_mouse = false;
+                self.search(String::new());
+            }
             Act::Pin => {
                 self.pinned = !self.pinned;
                 self.draw();
@@ -970,6 +988,13 @@ impl App {
         self.draw();
     }
 
+    /// Back to the page.
+    fn end_search(&mut self) {
+        self.view.rest();
+        self.launcher.light(None);
+        self.draw();
+    }
+
     fn on_key(&mut self, window: &Window, text: &str, control: bool, alt: bool, shift: bool) {
         let mut chars = text.chars();
         let (Some(key), None) = (chars.next(), chars.next()) else { return };
@@ -977,7 +1002,7 @@ impl App {
         self.by_mouse = false;
         let hot = self.launcher.hot();
         match key {
-            '\u{1b}' if !self.view.query.is_empty() => self.search(String::new()),
+            '\u{1b}' if self.view.searching => self.end_search(),
             '\u{1b}' => self.hide(window),
             '\n' if alt => {
                 if let Some((page, index)) = hot.and_then(|cell| self.view.place_of(&self.config, cell)) {
@@ -1046,7 +1071,7 @@ impl App {
         self.launcher.show_head(
             &view::page_names(&self.config),
             self.view.page,
-            &self.view.query,
+            self.view.searching.then_some(self.view.query.as_str()),
             self.pinned,
         );
         self.launcher.show_cells(cells, self.view.first, self.view.total(&self.config));

@@ -90,6 +90,8 @@ pub enum Notice {
     Files,
     /// The process that fetches icons has ended.
     Icons,
+    /// Windows went dark or light, and the launcher with it.
+    Redress,
     /// The launcher is no longer the window in front.
     Deactivated,
     /// The pointer left the launcher.

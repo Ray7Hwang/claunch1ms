@@ -2,7 +2,8 @@
 //!
 //! The background program: [`main_window`] (where everything arrives),
 //! [`input`] (hotkeys, the desktop, the corners), [`popup`] (showing and
-//! hiding the launcher), [`drop`] (what is dragged into it), [`tray`].
+//! hiding the launcher), [`glass`] (what lies behind the icons), [`drop`] (what
+//! is dragged into it), [`tray`].
 //!
 //! Short-lived helpers, each in a process of its own: [`launch`] (with
 //! [`running`] and [`elevation`]) and [`icons`].
@@ -14,6 +15,8 @@
 pub mod clipboard;
 pub mod drop;
 pub mod elevation;
+mod frost;
+pub mod glass;
 pub mod icons;
 pub mod input;
 pub mod journal;

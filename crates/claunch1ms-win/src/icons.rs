@@ -44,6 +44,11 @@ pub struct Picture {
     pub pixels: Vec<u8>,
 }
 
+/// The size the icon under the pointer is drawn from, which is larger.
+pub fn larger(size: u32) -> u32 {
+    size * 3 / 2
+}
+
 /// The file an item's icon is kept in, at a size in pixels.
 pub fn file(folder: &Path, item: &Item, size: u32) -> PathBuf {
     let key = format!("{:?}|{}|{}", item.kind, item.target.trim(), item.icon.trim()).to_lowercase();

@@ -36,7 +36,7 @@ impl Config {
             if value.is_finite() { value.clamp(low, high) } else { default }
         };
         layout.icon_size = within(layout.icon_size, 16.0, 128.0, 32.0);
-        layout.gap = within(layout.gap, 0.0, 60.0, 4.0);
+        layout.gap = within(layout.gap, 0.0, 60.0, 6.0);
         layout.name_size = within(layout.name_size, 8.0, 24.0, 12.0);
         layout.transparency = layout.transparency.min(90);
         let side = |side: Option<f32>, least: f32| {
@@ -131,6 +131,10 @@ pub struct Layout {
     /// How much of what is behind shows through the background, in percent.
     /// Icons and names stay solid.
     pub transparency: u8,
+    /// What is behind is blurred.
+    pub glass: bool,
+    /// A light follows the pointer, and the icon under it grows.
+    pub motion: bool,
     /// Empty: the font of Windows.
     pub font: String,
 }
@@ -143,10 +147,12 @@ impl Default for Layout {
             width: None,
             height: None,
             icon_size: 40.0,
-            gap: 4.0,
+            gap: 6.0,
             show_names: true,
             name_size: 12.0,
-            transparency: 10,
+            transparency: 60,
+            glass: true,
+            motion: true,
             font: String::new(),
         }
     }

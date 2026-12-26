@@ -95,7 +95,7 @@ texts! {
     not_saved: "The change could not be saved: {}", "變更無法儲存：{}", "修改保存失败：{}";
 
     // The launcher.
-    type_to_search: "Type to search", "直接輸入即可搜尋", "直接打字搜索";
+    search: "Search", "搜尋", "搜索";
     nothing_found: "Nothing found", "找不到", "没有找到";
     empty_page:
         "Drop programs, files, folders or links here",
@@ -220,6 +220,16 @@ texts! {
     gap: "Spacing", "間距", "间距";
     show_names: "Names under the icons", "在圖示下方顯示名稱", "在图标下显示名称";
     transparency: "Transparency", "透明度", "透明度";
+    glass: "Glass", "玻璃", "玻璃";
+    glass_note:
+        "What is behind shows through, blurred.",
+        "後面的畫面模糊地透出來。",
+        "后面的画面模糊地透出来。";
+    motion: "Light and growing icons", "指標光與圖示放大", "指针光和图标放大";
+    motion_note:
+        "Light follows the pointer, and the icon under it grows.",
+        "光跟著指標移動，指到的圖示會放大。",
+        "光跟着指针移动，指到的图标会放大。";
     name_size: "Text size", "文字大小", "文字大小";
     font: "Font", "字型", "字体";
     font_note: "Empty: the font of Windows.", "留空則使用系統字型。", "留空则使用系统字体。";

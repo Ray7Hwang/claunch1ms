@@ -64,7 +64,9 @@ fn main() {
             if let (Ok(size), Opened::Read(config) | Opened::Damaged(config, _)) =
                 (size.parse(), store().open())
             {
-                icons::fetch(&config, &files::dir().join(icons::FOLDER), size, &files::base());
+                for size in [size, icons::larger(size)] {
+                    icons::fetch(&config, &files::dir().join(icons::FOLDER), size, &files::base());
+                }
             }
         }
         _ => {

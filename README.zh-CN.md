@@ -61,7 +61,7 @@ CLaunch 自己的文件只读取，不改动。以后也可以随时在“设置
 | 操作 | 作用 |
 |---|---|
 | <kbd>Alt</kbd>+<kbd>Q</kbd>、双击桌面，或把鼠标推到屏幕角落 | 呼出启动器（每一种都可以改或关掉） |
-| 直接打字 | 搜索所有页面；中文名称也可以用全拼或首字母 |
+| 点放大镜，或直接打字 | 搜索所有页面；中文名称也可以用全拼或首字母 |
 | 方向键、<kbd>Enter</kbd> | 选择并打开 |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 或 <kbd>Ctrl</kbd>+点击 | 打开，启动器不收起 |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | 以管理员身份打开 |
@@ -74,7 +74,7 @@ CLaunch 自己的文件只读取，不改动。以后也可以随时在“设置
 | <kbd>Alt</kbd>+<kbd>Enter</kbd>、<kbd>Delete</kbd> | 属性、移除 |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | 撤销 |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | 设置 |
-| <kbd>Esc</kbd> | 清空搜索，再按一次收起 |
+| <kbd>Esc</kbd> | 结束搜索，再按一次收起 |
 
 每个项目还可以有自己的热键、以管理员身份运行，或者在程序已经打开时直接切换到它的窗口。
 

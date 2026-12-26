@@ -11,8 +11,8 @@ use claunch1ms_core::Corner;
 use claunch1ms_core::model::MIN_WINDOW;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-    DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
+    DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    DWMWCP_ROUND, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, RDW_INVALIDATE, RDW_UPDATENOW,
@@ -32,11 +32,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_TOPMOST, IsWindowVisible, MINMAXINFO, PostMessageW, SW_HIDE,
     SW_SHOWNA, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
-    WM_LBUTTONUP, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
-    WM_PAINT, WM_SIZING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCMOUSELEAVE,
+    WM_NCMOUSEMOVE, WM_PAINT, WM_SIZING, WM_WINDOWPOSCHANGED, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 
+use crate::glass;
 use crate::main_window::{self, Notice};
 
 /// So far in from its edge the window is taken hold of to resize it, and so
@@ -197,11 +198,26 @@ impl Popup {
             let style = GetWindowLongPtrW(popup.0, GWL_EXSTYLE);
             let style = style & !(WS_EX_APPWINDOW.0 as isize) | WS_EX_TOOLWINDOW.0 as isize;
             SetWindowLongPtrW(popup.0, GWL_EXSTYLE, style);
-            popup.set(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0);
-            popup.set(DWMWA_TRANSITIONS_FORCEDISABLED, 1);
+            popup.shape(true);
             let _ = SetWindowSubclass(popup.0, Some(subclass_proc), 1, 0);
         }
         popup
+    }
+
+    pub(crate) fn of(window: HWND) -> Popup {
+        Popup(window)
+    }
+
+    /// Drawn, but not to be seen.
+    pub(crate) fn cloak(&self, on: bool) {
+        self.set(DWMWA_CLOAK, on.into());
+    }
+
+    /// Rounded, with a shadow, or neither. Either way it is there at once.
+    pub(crate) fn shape(&self, round: bool) {
+        let corners = if round { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
+        self.set(DWMWA_WINDOW_CORNER_PREFERENCE, corners.0);
+        self.set(DWMWA_TRANSITIONS_FORCEDISABLED, 1);
     }
 
     pub(crate) fn handle(&self) -> HWND {
@@ -221,8 +237,10 @@ impl Popup {
         unsafe {
             self.set(DWMWA_CLOAK, 1);
             self.move_to(rect);
+            glass::begin();
             let _ = ShowWindow(self.0, SW_SHOWNA);
             self.draw();
+            glass::show();
             self.set(DWMWA_CLOAK, 0);
         }
         if focus {
@@ -282,6 +300,7 @@ impl Popup {
     pub fn hide(&self) {
         // SAFETY: as in `show`.
         let _ = unsafe { ShowWindow(self.0, SW_HIDE) };
+        glass::hide();
     }
 
     pub fn is_visible(&self) -> bool {
@@ -349,7 +368,12 @@ unsafe extern "system" fn subclass_proc(
 ) -> LRESULT {
     match msg {
         WM_ACTIVATE if wparam.0 as u32 & 0xFFFF == WA_INACTIVE => main_window::send(Notice::Deactivated),
-        WM_MOUSELEAVE | WM_NCMOUSELEAVE => main_window::send(Notice::PointerLeft),
+        WM_MOUSELEAVE | WM_NCMOUSELEAVE => {
+            glass::dim();
+            main_window::send(Notice::PointerLeft);
+        }
+        WM_MOUSEMOVE => glass::shine(lparam.0 as i16 as i32, (lparam.0 >> 16) as i16 as i32),
+        WM_WINDOWPOSCHANGED => glass::follow(Popup(hwnd).rect(), scale_of(hwnd)),
         // The window has no border: its outermost pixels are one.
         WM_NCHITTEST => {
             let (x, y) = (lparam.0 as i16 as i32, (lparam.0 >> 16) as i16 as i32);

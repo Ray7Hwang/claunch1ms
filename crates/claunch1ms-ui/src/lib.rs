@@ -8,8 +8,10 @@
 #![deny(unsafe_code)]
 
 pub mod item;
+mod labels;
 pub mod launcher;
 pub mod settings;
+mod zoom;
 
 #[allow(unsafe_code, clippy::all)]
 mod generated {
@@ -61,7 +63,8 @@ fn words(t: &Texts) -> Words {
         claunch_import claunch_import_note import config_folder open_folder icons icons_note refresh
         hotkey hotkey_note press_keys none desktop desktop_note
         corner corner_note corner_button corner_button_note off top_left top_right bottom_left bottom_right
-        columns columns_note rows icon_size icon_size_note gap show_names name_size transparency font font_note
+        columns columns_note rows icon_size icon_size_note gap show_names name_size transparency
+        glass glass_note motion motion_note font font_note
         page_name move_up move_down delete new_page
         tagline check_updates open_page website
         name target target_hint file folder arguments arguments_hint start_in start_in_hint

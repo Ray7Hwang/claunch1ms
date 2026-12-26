@@ -41,6 +41,26 @@ pointer is on, in that screen's scale, and uncovered only when it has been drawn
 never flashes what it showed the last time. [Slint](https://slint.dev) draws it with the
 CPU: no graphics driver is loaded, which is most of what a window costs in memory.
 
+The names under the icons are drawn once and kept as pictures: laying out a hundred of
+them took longer than everything else together.
+
+## The glass and the light
+
+Behind the launcher, which is transparent, there is always a second window. Into it goes
+what is behind both, blurred, and over that Windows' compositor draws the tint and the
+light around the pointer. That light always covers what a window draws itself, hence two
+windows; and it follows the pointer without the launcher being drawn anew.
+
+Windows could blur by itself, but where its "Transparency effects" are off it shows a
+plain color instead. So that part of the screen is copied in the moment before the
+launcher appears, on a thread of its own while the icons are being drawn, and let go of
+when the launcher is hidden. It is never written anywhere. While the launcher is moved,
+Windows leaves it out of such copies, so that it can look again.
+
+An icon grows in steps that are computed beforehand, each drawn pixel for pixel. What
+counts is what can be seen of it, not the size of its file: so all of them grow to the
+same size, and none leaves its cell.
+
 ## Threads of the background program
 
 - The **main** thread owns the windows. Everything arrives there as a `Notice`, one at a

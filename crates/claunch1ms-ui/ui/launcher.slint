@@ -7,6 +7,15 @@ import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { IconButton, Icons, Label, Press, Quiet } from "widgets.slint";
 
+/// The icon on its way from its usual size to the one under the pointer.
+export struct Step {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    icon: image,
+}
+
 export struct Cell {
     row: int,
     col: int,
@@ -16,6 +25,12 @@ export struct Cell {
     icon: image,
     /// Drawn while there is no icon.
     initial: string,
+    /// The name, drawn beforehand.
+    label: image,
+    /// How the icon grows; none until the pointer was there.
+    steps: [Step],
+    /// So far the name gives way to it.
+    drop: length,
 }
 
 export struct LauncherTexts {
@@ -27,6 +42,39 @@ export struct LauncherTexts {
     undo: string,
 }
 
+/// The name under an icon, as many whole letters of it as there is room for.
+/// Plain: the glass sees to it that it can be read.
+component Name inherits Text {
+    color: Theme.name;
+    font-weight: 500;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    wrap: char-wrap;
+    max-lines: 1;
+    overflow: clip;
+}
+
+/// Names, to be made pictures of. Never shown.
+export component NameSheet inherits Window {
+    in property <[string]> names;
+    in property <int> across: 1;
+    in property <length> label-width;
+    in property <length> label-height;
+    in property <length> free;
+    in property <length> name-size;
+    in property <string> font;
+    background: transparent;
+    default-font-family: root.font;
+    for name[i] in root.names: Name {
+        x: mod(i, root.across) * root.label-width + root.free / 2;
+        y: floor(i / root.across) * root.label-height + 1phx;
+        width: root.label-width - root.free;
+        height: root.label-height - 2phx;
+        text: name;
+        font-size: root.name-size;
+    }
+}
+
 export component LauncherWindow inherits Window {
     in property <LauncherTexts> t;
     in property <[Cell]> cells;
@@ -36,17 +84,20 @@ export component LauncherWindow inherits Window {
     in property <length> own-width;
     in property <length> own-height;
     in property <length> icon-size: 40px;
-    in property <length> gap: 4px;
+    in property <length> gap: 6px;
     in property <bool> names: true;
     in property <length> name-size: 12px;
     in property <string> font;
     /// How much the background hides of what is behind, 0 to 1.
     in property <float> solid: 1;
+    /// The background is drawn by Windows' compositor, below this.
+    in property <bool> glass;
     /// 0 as Windows is set, 1 light, 2 dark.
     in property <int> appearance;
     in property <[string]> pages;
     in property <int> page;
     in property <string> query;
+    in property <bool> searching;
     in property <bool> pinned;
     in property <string> toast;
     in property <bool> toast-undo;
@@ -81,6 +132,17 @@ export component LauncherWindow inherits Window {
     /// What of the window is not the grid.
     out property <length> around-width: 2 * root.edge;
     out property <length> around-height: root.head + root.edge;
+    /// Where in a cell its icon is, and how high the line of its name.
+    out property <length> above: (root.cell - root.icon-size - root.name-line) / 2;
+    out property <length> name-height: root.name-size * Theme.scale;
+    /// Two names side by side are not to run into each other.
+    out property <length> name-free: min(root.gap, 3px);
+    out property <length> name-line: root.names ? 1.25 * root.name-height : 0px;
+    out property <length> edge: 6px;
+    out property <length> head: max(30px, 25px * Theme.scale);
+    out property <bool> is-dark: root.appearance == 0
+        ? Palette.color-scheme == ColorScheme.dark || (Palette.color-scheme == ColorScheme.unknown && Palette.foreground == #ffffff)
+        : root.appearance == 2;
 
     callback opened(row: int, col: int, control: bool, shift: bool);
     callback menu(row: int, col: int);
@@ -90,20 +152,19 @@ export component LauncherWindow inherits Window {
     callback lifted(row: int, col: int) -> bool;
     /// The pointer came to another cell: sets the tip.
     callback hovered(row: int, col: int);
+    /// The window came to be dark or light.
+    callback darkened();
     callback wheel(down: float, across: float, over-head: bool, control: bool);
     callback key(text: string, control: bool, alt: bool, shift: bool);
     callback page-picked(index: int);
     callback page-menu(index: int);
+    callback search-clicked();
     callback pin-clicked();
     callback settings-clicked();
     callback undo-clicked();
     /// The head was taken hold of, to move the window.
     callback head-grabbed();
 
-    property <length> name-height: root.name-size * Theme.scale;
-    property <length> name-line: root.names ? 1.25 * root.name-height : 0px;
-    property <length> edge: 6px;
-    property <length> head: 34px * Theme.scale;
     /// So many whole cells are on screen now, also while it is resized.
     property <int> seen-rows: max(1, floor(grid.height / root.cell + 0.01));
     property <int> seen-columns: max(1, floor(grid.width / root.cell + 0.01));
@@ -113,10 +174,11 @@ export component LauncherWindow inherits Window {
     property <int> from-page;
     property <bool> tip;
     property <bool> dragging: root.lifting || root.outside;
-    property <bool> is-dark: root.appearance == 0
-        ? Palette.color-scheme == ColorScheme.dark || (Palette.color-scheme == ColorScheme.unknown && Palette.foreground == #ffffff)
-        : root.appearance == 2;
 
+    /// The nearest whole pixel.
+    pure function pixel(at: length) -> length {
+        return round(at / 1phx) * 1phx;
+    }
     function is-in-grid(x: length, y: length) -> bool {
         return x >= grid.x && x < grid.x + grid.width && y >= grid.y && y < grid.y + grid.height;
     }
@@ -163,11 +225,14 @@ export component LauncherWindow inherits Window {
         Palette.color-scheme = root.appearance == 1 ? ColorScheme.light
             : root.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown;
     }
-    changed is-dark => { Theme.dark = root.is-dark; }
+    changed is-dark => {
+        Theme.dark = root.is-dark;
+        root.darkened();
+    }
 
     // Icons and names on it stay solid. The window's own background would
     // not be drawn anew when the theme changes.
-    Rectangle { background: Theme.back.with-alpha(root.solid); }
+    Rectangle { background: root.glass ? transparent : Theme.back.with-alpha(root.solid); }
 
     keys := FocusScope {
         focus-on-tab-navigation: false;
@@ -197,46 +262,46 @@ export component LauncherWindow inherits Window {
             padding-left: root.edge + 2px;
             padding-right: root.edge;
             spacing: 2px;
-            if root.pages.length < 2 || root.query != "": HorizontalLayout {
-                horizontal-stretch: 1;
-                padding-left: 6px;
-                spacing: 8px;
-                VerticalLayout {
-                    alignment: center;
-                    Path {
-                        width: 15px;
-                        height: 15px;
-                        viewbox-width: 16;
-                        viewbox-height: 16;
-                        commands: Icons.search;
-                        stroke: root.query != "" ? Theme.accent : Theme.quiet;
-                        stroke-width: 1.5px;
-                        stroke-line-cap: round;
+            // The search is a mere icon until it is wanted.
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.search;
+                    label: root.t.search;
+                    ink: root.searching ? Theme.accent : Theme.quiet;
+                    clicked => {
+                        root.search-clicked();
+                        keys.focus();
                     }
-                }
-                if root.query != "": HorizontalLayout {
-                    horizontal-stretch: 1;
-                    alignment: start;
-                    spacing: 2px;
-                    Label {
-                        text: root.query;
-                        font-size: Theme.heading;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 1.5px;
-                            height: 17px * Theme.scale;
-                            background: Theme.accent;
-                        }
-                    }
-                }
-                if root.query == "": Quiet {
-                    text: root.t.search;
-                    horizontal-stretch: 1;
                 }
             }
-            if root.pages.length >= 2 && root.query == "": HorizontalLayout {
+            if root.searching: line := HorizontalLayout {
+                property <string> typed: root.query;
+                property <bool> dark;
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 2px;
+                changed typed => { self.dark = false; }
+                if root.query != "": Label {
+                    text: root.query;
+                    font-size: Theme.heading;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 1.5px;
+                        height: 17px * Theme.scale;
+                        background: line.dark ? transparent : Theme.accent;
+                    }
+                }
+                Timer {
+                    interval: 530ms;
+                    running: true;
+                    triggered => { line.dark = !line.dark; }
+                }
+            }
+            if !root.searching && root.pages.length < 2: Rectangle { horizontal-stretch: 1; }
+            if !root.searching && root.pages.length >= 2: HorizontalLayout {
                 horizontal-stretch: 1;
                 spacing: 2px;
                 for name[i] in root.pages: Rectangle {
@@ -255,8 +320,8 @@ export component LauncherWindow inherits Window {
                         triggered => { root.page-picked(i); }
                     }
                     Rectangle {
-                        y: 6px;
-                        height: parent.height - 12px;
+                        y: 3px;
+                        height: parent.height - 6px;
                         border-radius: Theme.round-small;
                         background: parent.here ? Theme.tint : spot.has-hover || parent.under ? Theme.hover : transparent;
                     }
@@ -311,26 +376,32 @@ export component LauncherWindow inherits Window {
         }
     }
 
+    // The cell under the pointer, whether there is something in it or not:
+    // framed by the very lines of the grid that the light shows.
+    if root.hot-row >= root.top && root.hot-col >= root.left && !root.dragging: Rectangle {
+        x: root.pixel(root.edge + (root.hot-col - root.left) * root.cell);
+        y: root.pixel(root.head + (root.hot-row - root.top) * root.cell);
+        width: root.pixel(root.edge + (root.hot-col - root.left + 1) * root.cell) + 1phx - self.x;
+        height: root.pixel(root.head + (root.hot-row - root.top + 1) * root.cell) + 1phx - self.y;
+        border-width: 1phx;
+        border-color: Theme.ink.with-alpha(0.7);
+        background: Theme.ink.with-alpha(touch.pressed ? 0.2 : 0.09);
+    }
     grid := Rectangle {
         x: root.edge;
         y: root.head;
         width: root.width - 2 * root.edge;
         height: root.height - root.head - root.edge;
         clip: true;
-        // The cell under the pointer, whether there is something in it or not.
-        if root.hot-row >= root.top && root.hot-col >= root.left && !root.dragging: Rectangle {
-            x: (root.hot-col - root.left) * root.cell;
-            y: (root.hot-row - root.top) * root.cell;
-            width: root.cell;
-            height: root.cell;
-            border-radius: 4px;
-            border-width: 1px;
-            border-color: Theme.ink.with-alpha(0.7);
-            background: Theme.ink.with-alpha(touch.pressed ? 0.2 : 0.09);
-        }
         for cell in root.cells: item := Rectangle {
             property <bool> hot: root.hot-row == cell.row && root.hot-col == cell.col && !root.dragging;
-            property <length> above: (root.cell - root.icon-size - root.name-line) / 2;
+            property <float> grown: self.hot && cell.steps.length > 0 ? 1 : 0;
+            property <int> step: round(self.grown * cell.steps.length);
+            // Quick, and never too far: it is not to be waited for.
+            animate grown {
+                duration: 90ms;
+                easing: ease-out;
+            }
             visible: cell.row >= root.top && cell.col >= root.left && self.x < grid.width && self.y < grid.height;
             x: (cell.col - root.left) * root.cell;
             y: (cell.row - root.top) * root.cell;
@@ -341,9 +412,17 @@ export component LauncherWindow inherits Window {
             accessible-label: cell.name;
             accessible-description: cell.details;
             accessible-action-default => { root.opened(cell.row, cell.col, false, false); }
-            if cell.icon.width > 0: Image {
+            if item.step > 0: Image {
+                property <Step> now: cell.steps[item.step - 1];
+                x: self.now.x;
+                y: self.now.y;
+                width: self.now.width;
+                height: self.now.height;
+                source: self.now.icon;
+            }
+            if cell.icon.width > 0 && item.step == 0: Image {
                 x: (parent.width - self.width) / 2;
-                y: item.above;
+                y: root.above;
                 width: root.icon-size;
                 height: root.icon-size;
                 source: cell.icon;
@@ -351,7 +430,7 @@ export component LauncherWindow inherits Window {
             }
             if cell.icon.width == 0: Rectangle {
                 x: (parent.width - self.width) / 2;
-                y: item.above;
+                y: root.above;
                 width: root.icon-size;
                 height: root.icon-size;
                 border-radius: root.icon-size / 5;
@@ -365,16 +444,20 @@ export component LauncherWindow inherits Window {
                     horizontal-alignment: center;
                 }
             }
-            if root.names: Label {
+            if root.names && cell.label.width > 0: Image {
+                x: 0px;
+                y: root.above + root.icon-size + item.grown * cell.drop - 1phx;
+                width: cell.label.width * 1phx;
+                height: cell.label.height * 1phx;
+                source: cell.label;
+            }
+            if root.names && cell.label.width == 0: Name {
                 x: (parent.width - self.width) / 2;
-                y: item.above + root.icon-size;
-                // Two names side by side are not to run into each other.
-                width: parent.width - min(root.gap, 3px);
+                y: root.above + root.icon-size + item.grown * cell.drop;
+                width: parent.width - root.name-free;
                 height: root.name-line;
                 text: cell.name;
                 font-size: root.name-height;
-                horizontal-alignment: center;
-                color: item.hot ? Theme.ink : Theme.ink.with-alpha(0.86);
             }
         }
         if root.dragging && root.drag-row >= 0: Rectangle {
@@ -382,7 +465,6 @@ export component LauncherWindow inherits Window {
             y: (root.drag-row - root.top) * root.cell;
             width: root.cell;
             height: root.cell;
-            border-radius: Theme.round;
             border-width: 2px;
             border-color: Theme.accent;
             background: Theme.accent.with-alpha(0.12);
@@ -483,10 +565,11 @@ export component LauncherWindow inherits Window {
     // Told only when the name is not all there under the icon: it covers
     // the next one.
     whole-name := Text {
-        property <bool> cut: !root.names || self.preferred-width > root.cell - min(root.gap, 3px);
+        property <bool> cut: !root.names || self.preferred-width > root.cell - root.name-free;
         visible: false;
         text: root.tip-name;
         font-size: root.name-height;
+        font-weight: 500;
     }
     Timer {
         interval: 500ms;
@@ -562,7 +645,7 @@ export component LauncherWindow inherits Window {
     }
 
     // The edge of the window: over a dark desktop its shadow does not show.
-    Rectangle {
+    if !root.glass: Rectangle {
         border-width: 1px;
         border-color: Theme.line;
         border-radius: 8px;

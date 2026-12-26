@@ -730,6 +730,7 @@ dependencies = [
  "claunch1ms-core",
  "windows",
  "windows-core",
+ "windows-numerics",
 ]
 
 [[package]]

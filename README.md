@@ -73,7 +73,7 @@ suspending the screen saver. The import tells you which items it could not take 
 | Do this | To |
 |---|---|
 | <kbd>Alt</kbd>+<kbd>Q</kbd>, double-click the desktop, or push the pointer into a corner | Show the launcher (each can be changed or turned off) |
-| Type | Search all pages; Chinese names also by pinyin, in full or by initials |
+| Click the magnifier, or just type | Search all pages; Chinese names also by pinyin, in full or by initials |
 | Arrow keys, <kbd>Enter</kbd> | Choose and open |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>Ctrl</kbd>+click | Open, and keep the launcher there |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> | Open as administrator |
@@ -86,7 +86,7 @@ suspending the screen saver. The import tells you which items it could not take 
 | <kbd>Alt</kbd>+<kbd>Enter</kbd>, <kbd>Delete</kbd> | Properties, remove |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
-| <kbd>Esc</kbd> | Clear the search, then hide |
+| <kbd>Esc</kbd> | End the search, then hide |
 
 An item can have a hotkey of its own, run as administrator, or go to the program's
 window if it is already open.
@@ -121,10 +121,12 @@ rows = 5
 # width = 640.0              # set by dragging the window's edges; then these count,
 # height = 400.0             # not columns and rows
 icon_size = 40.0
-gap = 4.0                    # between one icon with its name and the next
+gap = 6.0                    # between one icon with its name and the next
 show_names = true
 name_size = 12.0             # grows with Windows' "Text size"
-transparency = 10            # of the background, in percent, up to 90
+transparency = 60            # of the background, in percent, up to 90
+glass = true                 # what is behind is blurred
+motion = true                # light follows the pointer, the icon under it grows
 font = ""                    # empty: the font of Windows
 
 [triggers]

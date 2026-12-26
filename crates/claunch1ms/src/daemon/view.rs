@@ -1,5 +1,7 @@
 //! What the launcher shows of the config: a page, or what a search found.
 
+use std::path::PathBuf;
+
 use claunch1ms_core::Config;
 use claunch1ms_core::search;
 use claunch1ms_ui::Cell;
@@ -13,6 +15,8 @@ const NOTCH: f32 = 40.0;
 pub struct View {
     pub page: usize,
     pub query: String,
+    /// There is a line to type into, though perhaps nothing in it yet.
+    pub searching: bool,
     /// What was found, by page and place in its list, best first.
     hits: Vec<(usize, usize)>,
     /// So many whole rows and columns are on screen.
@@ -36,6 +40,7 @@ impl View {
     /// its beginning.
     pub fn rest(&mut self) {
         self.query.clear();
+        self.searching = false;
         self.hits.clear();
         self.first = (0, 0);
         self.turned = (0.0, 0.0);
@@ -49,6 +54,7 @@ impl View {
     pub fn search(&mut self, config: &Config, query: String) {
         self.rest();
         self.query = query;
+        self.searching = true;
         self.follow(config);
     }
 
@@ -84,7 +90,8 @@ impl View {
         self.shown(config).into_iter().find(|(at, ..)| *at == cell).map(|(_, page, index)| (page, index))
     }
 
-    pub fn cells(&self, config: &Config, icons: &Icons) -> Vec<Cell> {
+    /// What is in each cell on show, and the file of its larger icon.
+    pub fn cells(&self, config: &Config, icons: &Icons) -> Vec<(Cell, PathBuf)> {
         let searching = !self.query.is_empty() && config.pages.len() > 1;
         let names = if searching { page_names(config) } else { Vec::new() };
         self.shown(config)
@@ -92,14 +99,16 @@ impl View {
             .map(|((row, col), page, index)| {
                 let item = &config.pages[page].items[index];
                 let page = names.get(page).map(|name| format!("{name}  ·  ")).unwrap_or_default();
-                Cell {
+                let cell = Cell {
                     row,
                     col,
                     name: item.name.as_str().into(),
                     details: format!("{page}{}", item.details()).into(),
                     icon: icons.get(item).unwrap_or_default(),
                     initial: item.name.chars().next().unwrap_or('?').to_uppercase().to_string().into(),
-                }
+                    ..Cell::default()
+                };
+                (cell, icons.larger(item))
             })
             .collect()
     }
