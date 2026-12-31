@@ -7,6 +7,11 @@ updates:
     groups:
       crates:
         patterns: ["*"]
+    ignore:
+      # windows 0.x breaks the API with every release; moved up by hand.
+      # Dependabot counts 0.62 -> 0.101 as a minor update, so both are listed.
+      - dependency-name: "windows*"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
